@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Project VENOM · Raycast 递归进化启动器</title>
+<style>
+:root{
+  --bg-desktop:#0b0c10;
+  --win:rgba(22,22,26,.86);
+  --surface:rgba(255,255,255,.04);
+  --surface-hover:rgba(255,255,255,.08);
+  --surface-active:rgba(255,99,99,.14);
+  --border:rgba(255,255,255,.10);
+  --border-soft:rgba(255,255,255,.06);
+  --txt:#f5f5f7;
+  --txt-2:#a1a1aa;
+  --txt-3:#71717a;
+  --coral:#ff6363;
+  --coral-2:#ff4757;
+  --green:#30d158;
+  --amber:#ffd60a;
+  --blue:#0a84ff;
+  --purple:#bf5af2;
+  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;height:100%;overflow:hidden;
+  font-family:var(--sans);font-size:13px;color:var(--txt);
+  background:
+    radial-gradient(1100px 640px at 15% 10%,rgba(255,99,99,.16),transparent 60%),
+    radial-gradient(900px 600px at 85% 90%,rgba(10,132,255,.14),transparent 60%),
+    radial-gradient(700px 500px at 55% 40%,rgba(191,90,242,.09),transparent 65%),
+    var(--bg-desktop);
+  -webkit-font-smoothing:antialiased;
+}
+
+/* Desktop Container */
+.desktop{
+  height:100%;display:flex;align-items:center;justify-content:center;
+  padding:20px;position:relative;
+}
+.desktop.drag-over .launcher{
+  border-color:var(--coral);
+  box-shadow:0 0 0 2px rgba(255,99,99,.35),0 36px 90px rgba(0,0,0,.78);
+}
+
+/* Raycast Window */
+.launcher{
+  width:min(1180px,100%);height:min(800px,100%);
+  background:var(--win);
+  backdrop-filter:blur(44px) saturate(180%);
+  -webkit-backdrop-filter:blur(44px) saturate(180%);
+  border:1px solid var(--border);
+  border-radius:16px;
+  box-shadow:0 36px 90px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.08);
+  display:flex;flex-direction:column;overflow:hidden;
+  transition:border-color .2s,box-shadow .2s;
+}
+
+/* Top Bar + Search */
+.topbar{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;border-bottom:1px solid var(--border-soft);
+  background:rgba(255,255,255,.02);
+}
+.traffic{display:flex;gap:7px;flex:none;padding-right:4px}
+.traffic span{width:11px;height:11px;border-radius:50%;display:block}
+.traffic .t-r{background:#ff5f57}.traffic .t-y{background:#febc2e}.traffic .t-g{background:#28c840}
+
+.brand-icon{
+  width:24px;height:24px;border-radius:7px;flex:none;
+  background:linear-gradient(135deg,var(--coral),#ff8a65);
+  display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff;
+  box-shadow:0 2px 10px rgba(255,99,99,.35);
+}
+.brand-icon.pulse{animation:venomPulse 1.4s ease-in-out infinite}
+@keyframes venomPulse{0%,100%{transform:scale(1);box-shadow:0 2px 10px rgba(255,99,99,.35)}50%{transform:scale(1.08);box-shadow:0 0 20px rgba(255,99,99,.8)}}
+
+.search-wrap{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
+.search-wrap input{
+  width:100%;background:transparent;border:none;outline:none;
+  color:var(--txt);font-family:var(--sans);font-size:15px;font-weight:500;
+}
+.search-wrap input::placeholder{color:var(--txt-3)}
+
+.pills{display:flex;align-items:center;gap:6px;flex:none}
+.pill{
+  font-size:11px;padding:3px 9px;border-radius:99px;
+  background:var(--surface);border:1px solid var(--border-soft);
+  color:var(--txt-2);font-variant-numeric:tabular-nums;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.pill.ok{color:var(--green);border-color:rgba(48,209,88,.35);background:rgba(48,209,88,.08)}
+.pill.warn{color:var(--amber);border-color:rgba(255,214,10,.35);background:rgba(255,214,10,.08)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* Keycaps */
+kbd{
+  font-family:var(--mono);font-size:10px;line-height:1;
+  padding:3px 5px;border-radius:5px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  color:var(--txt-2);
+}
+
+/* Split Body */
+.split{flex:1;display:grid;grid-template-columns:390px 1fr;min-height:0}
+@media(max-width:920px){.split{grid-template-columns:1fr;overflow:auto}}
+
+.pane-left{
+  border-right:1px solid var(--border-soft);
+  display:flex;flex-direction:column;gap:12px;padding:12px;
+  overflow:auto;min-height:0;
+}
+.pane-right{
+  display:flex;flex-direction:column;min-height:0;background:rgba(0,0,0,.18);
+}
+
+/* Section Label */
+.sec-lbl{
+  font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--txt-3);padding:0 6px;margin-bottom:4px;
+  display:flex;justify-content:space-between;align-items:center;
+}
+
+/* Raycast Command List */
+.cmd-list{display:flex;flex-direction:column;gap:2px}
+.cmd-item{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;
+  cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s;
+  user-select:none;
+}
+.cmd-item:hover,.cmd-item.selected{background:var(--surface-hover)}
+.cmd-item.active{background:var(--surface-active);border-color:rgba(255,99,99,.3)}
+.cmd-item.disabled{opacity:.42;pointer-events:none}
+.cmd-ico{
+  width:24px;height:24px;border-radius:6px;flex:none;
+  display:grid;place-items:center;font-size:12px;
+  background:rgba(255,255,255,.07);color:var(--txt);
+}
+.cmd-ico.coral{background:rgba(255,99,99,.18);color:var(--coral)}
+.cmd-ico.blue{background:rgba(10,132,255,.18);color:var(--blue)}
+.cmd-ico.purple{background:rgba(191,90,242,.18);color:var(--purple)}
+.cmd-ico.green{background:rgba(48,209,88,.18);color:var(--green)}
+.cmd-main{flex:1;min-width:0}
+.cmd-title{font-size:13px;font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd-sub{font-size:11px;color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Cards */
+.rc-card{
+  background:var(--surface);border:1px solid var(--border-soft);
+  border-radius:11px;padding:11px 12px;
+}
+.dropzone{
+  border:1px dashed rgba(255,255,255,.16);
+  background:rgba(255,255,255,.025);
+  border-radius:11px;padding:12px;transition:.2s;cursor:pointer;
+}
+.dropzone:hover{border-color:rgba(255,99,99,.45);background:rgba(255,99,99,.04)}
+.host-meta{font-size:12px;color:var(--txt-2);line-height:1.65;margin-top:4px}
+.host-meta b{color:var(--txt);font-weight:600}
+.toggle-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:8px;padding-top:8px;border-top:1px solid var(--border-soft);
+  font-size:11.5px;color:var(--txt-2);
+}
+.toggle-row input[type=checkbox]{accent-color:var(--coral);cursor:pointer}
+
+/* Score & Trend */
+.score-row{display:flex;align-items:center;gap:14px}
+.gauge{position:relative;width:88px;height:88px;flex:none}
+.gauge svg{transform:rotate(-90deg)}
+.gauge .num{
+  position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+  font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.gauge .num small{display:block;font-size:9.5px;color:var(--txt-3);font-weight:500;margin-top:-2px}
+.trend{
+  flex:1;height:78px;display:flex;align-items:flex-end;gap:6px;
+  position:relative;border-bottom:1px solid var(--border-soft);padding-top:14px;
+}
+.trend .thr{position:absolute;left:0;right:0;bottom:95%;border-top:1px dashed rgba(48,209,88,.55)}
+.trend .thr i{position:absolute;right:0;top:-13px;font-style:normal;font-size:9.5px;color:var(--green)}
+.bar{
+  flex:1;min-height:4px;border-radius:4px 4px 0 0;position:relative;
+  background:linear-gradient(180deg,var(--coral),rgba(255,99,99,.25));
+  transition:height .5s cubic-bezier(.22,1,.36,1);
+}
+.bar.win{background:linear-gradient(180deg,var(--green),rgba(48,209,88,.25))}
+.bar span{position:absolute;top:-14px;left:0;right:0;text-align:center;font-size:9.5px;color:var(--txt-2);font-variant-numeric:tabular-nums}
+
+/* SOTA Dimensions */
+.kw{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.kw span{font-size:10.5px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--border-soft);color:var(--txt-2)}
+.dim{display:grid;grid-template-columns:108px 1fr 32px;gap:8px;align-items:center;margin:6px 0;font-size:11.5px}
+.dim .meter{height:5px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}
+.dim .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--coral),var(--green));transition:width .6s}
+.dim .std{grid-column:1/-1;font-size:10.5px;color:var(--txt-3);margin-top:-3px}
+.gap-box{margin-top:8px;font-size:11.5px;color:var(--txt-2);line-height:1.55;white-space:pre-wrap;background:rgba(0,0,0,.22);padding:8px 10px;border-radius:8px;border:1px solid var(--border-soft)}
+
+/* Memory */
+.skill-item{
+  padding:8px 10px;border-radius:8px;margin-top:6px;
+  background:rgba(48,209,88,.06);border:1px solid rgba(48,209,88,.25);
+  font-size:11.5px;line-height:1.5;color:var(--txt-2);
+}
+.skill-item b{color:var(--green)}
+
+/* Right Pane Tabs */
+.tabs{
+  display:flex;align-items:center;gap:6px;padding:10px 14px;
+  border-bottom:1px solid var(--border-soft);background:rgba(255,255,255,.015);
+}
+.tab{
+  padding:5px 11px;border-radius:7px;font-size:12px;font-weight:500;
+  color:var(--txt-2);cursor:pointer;border:1px solid transparent;transition:.15s;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.tab:hover{color:var(--txt);background:var(--surface)}
+.tab.active{color:var(--txt);background:var(--surface-hover);border-color:var(--border)}
+.tab .cnt{font-size:10px;padding:1px 6px;border-radius:99px;background:rgba(255,99,99,.2);color:var(--coral);font-variant-numeric:tabular-nums}
+
+.tabpanel{flex:1;overflow:auto;padding:14px;display:none;min-height:0}
+.tabpanel.active{display:flex;flex-direction:column;gap:12px}
+
+/* Iteration Cards */
+.iter-card{
+  background:rgba(255,255,255,.03);border:1px solid var(--border-soft);
+  border-radius:11px;padding:12px 14px;animation:fadeUp .25s ease-out;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.iter-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.iter-head h4{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.iter-score{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.block{margin-top:8px;padding-left:10px;border-left:2px solid var(--border);font-size:12px;line-height:1.6;color:var(--txt-2)}
+.block.mut{border-color:var(--purple)}.block.ref{border-color:var(--coral)}.block.gp{border-color:var(--amber)}
+.block .bt{display:block;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--txt-3);margin-bottom:2px}
+.block.mut .bt{color:var(--purple)}.block.ref .bt{color:var(--coral)}.block.gp .bt{color:var(--amber)}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.chip{font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid var(--border-soft);color:var(--txt-2)}
+.chip.good{color:var(--green);border-color:rgba(48,209,88,.35);background:rgba(48,209,88,.08)}
+.chip.bad{color:var(--coral);border-color:rgba(255,99,99,.4);background:rgba(255,99,99,.08)}
+.pending{color:var(--txt-3);font-size:12px;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+
+/* Console Log */
+#log{
+  flex:1;background:rgba(0,0,0,.35);border:1px solid var(--border-soft);
+  border-radius:10px;padding:12px;overflow:auto;
+  font-family:var(--mono);font-size:11.5px;line-height:1.65;
+}
+#log div{white-space:pre-wrap;word-break:break-word}
+#log .ts{color:var(--txt-3);margin-right:6px}
+.tag{display:inline-block;min-width:68px;font-weight:700}
+.t-sys{color:var(--blue)}.t-sota{color:var(--amber)}.t-actor{color:var(--purple)}.t-judge{color:var(--coral)}.t-mem{color:var(--green)}.t-err{color:#ff453a}
+
+/* Files Inspector */
+.files-grid{display:grid;grid-template-columns:220px 1fr;gap:10px;flex:1;min-height:0}
+@media(max-width:920px){.files-grid{grid-template-columns:1fr}}
+.file-list{border:1px solid var(--border-soft);border-radius:9px;background:rgba(0,0,0,.22);overflow:auto;padding:6px}
+.file-row{
+  padding:6px 8px;border-radius:6px;font-family:var(--mono);font-size:11px;
+  color:var(--txt-2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.file-row:hover{background:var(--surface-hover);color:var(--txt)}
+.file-row.active{background:var(--surface-active);color:var(--coral)}
+.file-preview{
+  border:1px solid var(--border-soft);border-radius:9px;background:rgba(0,0,0,.38);
+  padding:12px;overflow:auto;font-family:var(--mono);font-size:11.5px;line-height:1.55;
+  white-space:pre;color:#e4e4e7;margin:0;
+}
+
+/* Final Banner */
+.final-banner{
+  padding:11px 14px;border-radius:10px;
+  background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.35);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.final-banner.warn{background:rgba(255,214,10,.08);border-color:rgba(255,214,10,.35)}
+
+/* Footer Action Bar */
+.footer{
+  height:44px;padding:0 16px;border-top:1px solid var(--border-soft);
+  background:rgba(255,255,255,.02);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.foot-status{font-size:11.5px;color:var(--txt-2);display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot-actions{display:flex;align-items:center;gap:8px;flex:none}
+button.rc-btn{
+  background:var(--surface);color:var(--txt);border:1px solid var(--border);
+  border-radius:7px;padding:5px 11px;font:inherit;font-size:12px;font-weight:500;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.15s;
+}
+button.rc-btn:hover{background:var(--surface-hover);border-color:rgba(255,255,255,.22)}
+button.rc-btn:disabled{opacity:.4;cursor:not-allowed}
+button.rc-btn.primary{
+  background:linear-gradient(135deg,var(--coral),var(--coral-2));
+  border-color:transparent;color:#fff;font-weight:600;
+  box-shadow:0 2px 12px rgba(255,99,99,.32);
+}
+button.rc-btn.primary:hover{filter:brightness(1.08)}
+
+/* Modal */
+.modal-mask{
+  position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);
+  display:none;align-items:center;justify-content:center;padding:20px;z-index:50;
+}
+.modal-mask.open{display:flex}
+.modal{
+  width:min(520px,100%);background:#1a1a1f;border:1px solid var(--border);
+  border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.75);overflow:hidden;
+}
+.modal-h{padding:14px 16px;border-bottom:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.modal-b{padding:16px;display:flex;flex-direction:column;gap:12px}
+.preset-row{display:flex;gap:6px;flex-wrap:wrap}
+.preset{
+  font-size:11px;padding:4px 9px;border-radius:7px;background:var(--surface);
+  border:1px solid var(--border-soft);color:var(--txt-2);cursor:pointer;
+}
+.preset:hover{border-color:var(--coral);color:var(--txt)}
+.field label{display:block;font-size:11px;color:var(--txt-2);margin-bottom:4px}
+.field input{
+  width:100%;padding:8px 10px;border-radius:8px;font-family:var(--mono);font-size:12px;
+  background:rgba(0,0,0,.35);border:1px solid var(--border);color:var(--txt);outline:none;
+}
+.field input:focus{border-color:var(--coral)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-f{padding:12px 16px;border-top:1px solid var(--border-soft);display:flex;justify-content:flex-end;gap:8px;background:rgba(255,255,255,.02)}
+.empty-state{margin:auto;text-align:center;color:var(--txt-3);line-height:1.8;padding:30px}
+</style>
+</head>
+<body>
+<div class="desktop" id="desktop">
+  <div class="launcher" id="launcher">
+    <!-- Top Search / Command Bar -->
+    <div class="topbar">
+      <div class="traffic">
+        <span class="t-r"></span><span class="t-y"></span><span class="t-g"></span>
+      </div>
+      <div class="brand-icon" id="brandIcon">V</div>
+      <div class="search-wrap">
+        <input id="cmdSearch" type="text" placeholder="搜索命令，或将桌面任意宿主文件夹拖入此窗口…" autocomplete="off" />
+      </div>
+      <div class="pills">
+        <span class="pill" id="b-mode"><span class="dot"></span>连接中</span>
+        <span class="pill" id="b-mem">记忆 0</span>
+        <kbd>⌘K</kbd>
+      </div>
+    </div>
+
+    <!-- Split View -->
+    <div class="split">
+      <!-- Left Pane -->
+      <div class="pane-left">
+        <div>
+          <div class="sec-lbl"><span>Commands</span><span>↑↓ 选择 · ↵ 执行</span></div>
+          <div class="cmd-list" id="cmdList">
+            <div class="cmd-item selected" data-cmd="pick" data-kw="pick folder host 宿主 选择 文件夹">
+              <div class="cmd-ico blue">📁</div>
+              <div class="cmd-main"><div class="cmd-title">感染本地宿主文件夹…</div><div class="cmd-sub">支持原地写回 (.venom_backup/) 或浏览器下载</div></div>
+              <kbd>⌘O</kbd>
+            </div>
+            <div class="cmd-item" data-cmd="self" data-kw="self evolve brain 核心 大脑 自我迭代">
+              <div class="cmd-ico purple">🧠</div>
+              <div class="cmd-main"><div class="cmd-title">核心大脑自我迭代</div><div class="cmd-sub">加载 Project VENOM 自身源码并进化</div></div>
+              <kbd>⌘E</kbd>
+            </div>
+            <div class="cmd-item disabled" id="cmdRun" data-cmd="run" data-kw="start evolve 进化 开始 感染">
+              <div class="cmd-ico coral">☣</div>
+              <div class="cmd-main"><div class="cmd-title">开始感染并进化</div><div class="cmd-sub">SOTA 对齐 → 跨界变异 → 沙箱验证 → 反思</div></div>
+              <kbd>⌘↵</kbd>
+            </div>
+            <div class="cmd-item" data-cmd="cfg" data-kw="api key config settings 设置 模型">
+              <div class="cmd-ico green">⚙</div>
+              <div class="cmd-main"><div class="cmd-title">配置 API 与进化参数</div><div class="cmd-sub">OpenAI / DeepSeek / OpenRouter / Ollama</div></div>
+              <kbd>⌘,</kbd>
+            </div>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <div class="sec-lbl" style="padding:0"><span>Host Target</span><span id="hostBadge">未挂载</span></div>
+          <div class="host-meta" id="hostMeta">点击此处或把桌面<b>项目文件夹</b>直接拖入窗口。</div>
+          <div class="toggle-row" onclick="event.stopPropagation()">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="injectStd" checked />
+              <span>植入宿主自迭代标准包 (<code>.venom/</code>)</span>
+            </label>
+          </div>
+        </div>
+        <input type="file" id="fallback" webkitdirectory multiple hidden />
+
+        <div class="rc-card">
+          <div class="sec-lbl" style="padding:0"><span>Score &amp; Trajectory</span><span id="targetLbl">目标 95</span></div>
+          <div class="score-row">
+            <div class="gauge">
+              <svg width="88" height="88" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.08)" stroke-width="10" fill="none"/>
+                <circle id="ringp" cx="60" cy="60" r="52" stroke="url(#rg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition:stroke-dashoffset .7s"/>
+                <defs><linearGradient id="rg"><stop offset="0" stop-color="#ff6363"/><stop offset="1" stop-color="#30d158"/></linearGradient></defs>
+              </svg>
+              <div class="num"><div><span id="score">--</span><small>/ 100</small></div></div>
+            </div>
+            <div class="trend" id="trend"><div class="thr"><i>95 SOTA</i></div></div>
+          </div>
+        </div>
+
+        <div class="rc-card" id="sotaCard" style="display:none">
+          <div class="sec-lbl" style="padding:0"><span>SOTA Dimensions</span><span id="sotaDomain"></span></div>
+          <div class="kw" id="kw"></div>
+          <div id="dims"></div>
+          <div class="gap-box" id="gap"></div>
+        </div>
+
+        <div class="rc-card" id="memCard" style="display:none">
+          <div class="sec-lbl" style="padding:0"><span>Voyager Memory</span><span>情景技能</span></div>
+          <div id="memBox"></div>
+        </div>
+      </div>
+
+      <!-- Right Pane -->
+      <div class="pane-right">
+        <div class="tabs">
+          <div class="tab active" data-tab="iters">🧬 递归迭代 <span class="cnt" id="cntIters">0</span></div>
+          <div class="tab" data-tab="console">⌨️ 思维链日志</div>
+          <div class="tab" data-tab="files">📄 进化文件 <span class="cnt" id="cntFiles">0</span></div>
+        </div>
+
+        <div class="tabpanel active" id="panel-iters">
+          <div id="finalWrap" style="display:none"></div>
+          <div id="iters">
+            <div class="empty-state">
+              <div style="font-size:24px;margin-bottom:6px">☣</div>
+              <b>Project VENOM · 递归进化引擎</b><br/>
+              拖入本地项目文件夹（或按 <kbd>⌘E</kbd> 对核心大脑自身发起自迭代）<br/>
+              系统将自动完成 SOTA 对齐、跨界变异、沙箱验证与宿主标准植入。
+            </div>
+          </div>
+        </div>
+
+        <div class="tabpanel" id="panel-console">
+          <div id="log"></div>
+        </div>
+
+        <div class="tabpanel" id="panel-files">
+          <div class="files-grid">
+            <div class="file-list" id="fileList"><div class="empty-state" style="padding:16px">暂无变更文件</div></div>
+            <pre class="file-preview" id="filePreview">选择左侧文件查看进化后的完整内容…</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Action Bar -->
+    <div class="footer">
+      <div class="foot-status" id="footStatus">
+        <span class="dot" style="color:var(--green)"></span>
+        <span>就绪 · 支持拖放文件夹或快捷键操作</span>
+      </div>
+      <div class="foot-actions">
+        <button class="rc-btn" id="btnCfg">⚙ API 配置 <kbd>⌘,</kbd></button>
+        <button class="rc-btn" id="btnSelf">🧠 核心自迭代 <kbd>⌘E</kbd></button>
+        <button class="rc-btn primary" id="btnGo" disabled>☣ 开始进化 <kbd>⌘↵</kbd></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- API Settings Modal -->
+<div class="modal-mask" id="cfgModal">
+  <div class="modal">
+    <div class="modal-h">
+      <span>API 自定义配置与进化参数</span>
+      <kbd>Esc</kbd>
+    </div>
+    <div class="modal-b">
+      <div class="preset-row">
+        <span class="preset" data-url="https://api.openai.com/v1" data-model="gpt-4o">OpenAI</span>
+        <span class="preset" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</span>
+        <span class="preset" data-url="https://openrouter.ai/api/v1" data-model="anthropic/claude-3.5-sonnet">OpenRouter</span>
+        <span class="preset" data-url="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen2.5-Coder-32B-Instruct">硅基流动</span>
+        <span class="preset" data-url="https://api.moonshot.cn/v1" data-model="moonshot-v1-8k">Kimi</span>
+        <span class="preset" data-url="http://127.0.0.1:11434/v1" data-model="qwen2.5-coder">本地 Ollama</span>
+        <span class="preset" data-url="" data-model="gpt-4o" data-clear="1">离线演示</span>
+      </div>
+      <div class="field">
+        <label>API 密钥 (OPENAI_API_KEY) <span id="keyHint" style="color:var(--txt-3)"></span></label>
+        <div style="display:flex;gap:6px">
+          <input id="inKey" type="password" placeholder="sk-... (留空则使用离线演示模式)" style="flex:1" />
+          <button class="rc-btn" id="toggleKey" type="button" title="显示/隐藏密钥">👁</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>自定义接口地址 (BASE_URL · 兼容任意 OpenAI 协议中转站)</label>
+        <input id="inUrl" type="text" placeholder="https://api.openai.com/v1 或自定义中转地址" />
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>模型名称 (VENOM_MODEL)</label>
+          <input id="inModel" type="text" value="gpt-4o" placeholder="如 gpt-4o / deepseek-chat" />
+        </div>
+        <div class="field">
+          <label>最大迭代 (1-10) / 目标分 (60-100)</label>
+          <div class="grid-2">
+            <input id="inIter" type="number" min="1" max="10" value="5" />
+            <input id="inTarget" type="number" min="60" max="100" value="95" />
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label>创造力温度 (Temperature 0.0-1.2)</label>
+          <input id="inTemp" type="number" min="0" max="1.2" step="0.1" value="0.8" />
+        </div>
+        <div class="field">
+          <label>请求超时秒数 (Timeout 30-300)</label>
+          <input id="inTimeout" type="number" min="30" max="300" step="10" value="180" />
+        </div>
+      </div>
+      <div id="cfgTestMsg" style="font-size:11.5px;color:var(--txt-2);min-height:18px"></div>
+    </div>
+    <div class="modal-f">
+      <button class="rc-btn" id="cfgTest" type="button" style="margin-right:auto">🔌 测试连通性</button>
+      <button class="rc-btn" id="cfgCancel" type="button">取消</button>
+      <button class="rc-btn primary" id="cfgSave" type="button">保存并应用</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const API = '';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const SKIP_DIR = new Set(['node_modules','.git','.next','dist','build','__pycache__','venv','.venv','.idea','.vscode','target','coverage','.venom_backup','.cache']);
+const TEXT_EXT = new Set(['py','js','mjs','cjs','ts','tsx','jsx','json','html','htm','css','scss','md','txt','yml','yaml','toml','go','rs','java','c','h','cpp','hpp','sh','sql','vue','svelte','php','rb','kt','swift','ini','cfg','env.example']);
+const LIM = { files: 40, file: 80_000, total: 400_000 };
+
+let host = null; // { name, dirHandle, isSelf, files:[{path,content}], skipped, total }
+let evolved = [];
+let maxIterVal = 5;
+let targetVal = 95;
+
+function setStatus(msg, color = 'var(--green)') {
+  $('#footStatus').innerHTML = `<span class="dot" style="color:${color}"></span><span>${esc(msg)}</span>`;
+}
+function switchTab(name) {
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  $$('.tabpanel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+}
+$$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+
+/* ============ 文件夹读取与拖拽 ============ */
+function extOf(p){ const m = /\.([A-Za-z0-9]+)$/.exec(p); return m ? m[1].toLowerCase() : ''; }
+async function collectFromHandle(dir, prefix, out) {
+  const entries = [];
+  for await (const [name, h] of dir.entries()) entries.push([name, h]);
+  entries.sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [name, h] of entries) {
+    if (h.kind === 'directory') { if (!SKIP_DIR.has(name) && !name.startsWith('.')) await collectFromHandle(h, prefix + name + '/', out); }
+    else out.push({ path: prefix + name, getFile: () => h.getFile() });
+  }
+}
+async function collectFromEntry(entry, prefix, out) {
+  if (entry.isFile) { out.push({ path: prefix + entry.name, getFile: () => new Promise((res, rej) => entry.file(res, rej)) }); return; }
+  if (SKIP_DIR.has(entry.name) && prefix) return;
+  const reader = entry.createReader(); let all = [];
+  for (;;) { const batch = await new Promise((res, rej) => reader.readEntries(res, rej)); if (!batch.length) break; all = all.concat(batch); }
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of all) {
+    if (e.isDirectory && (SKIP_DIR.has(e.name) || e.name.startsWith('.'))) continue;
+    await collectFromEntry(e, e.isDirectory ? prefix + e.name + '/' : prefix, out);
+  }
+}
+async function materialize(list, name, dirHandle) {
+  list = list.filter(f => TEXT_EXT.has(extOf(f.path)) || /(^|\/)(Dockerfile|Makefile|README)$/.test(f.path));
+  list.sort((a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path));
+  const files = []; let total = 0, skipped = 0;
+  for (const f of list) {
+    if (files.length >= LIM.files) { skipped++; continue; }
+    const file = await f.getFile();
+    if (file.size > LIM.file || total + file.size > LIM.total) { skipped++; continue; }
+    const content = await file.text();
+    if (content.includes('\u0000')) { skipped++; continue; }
+    files.push({ path: f.path, content }); total += file.size;
+  }
+  host = { name, dirHandle, isSelf: false, files, skipped, total };
+  renderHost();
+}
+function renderHost() {
+  const modeTxt = host.isSelf
+    ? '核心大脑自写回 (.venom_backup/)'
+    : (host.dirHandle ? '原地写回 (File System Access)' : '浏览器打包/逐个下载');
+  $('#hostBadge').textContent = host.isSelf ? 'CORE SELF' : '已挂载';
+  $('#hostMeta').innerHTML = `<b>${esc(host.name)}</b> · ${host.files.length} 个文件 · ${(host.total/1024).toFixed(1)} KB` +
+    (host.skipped ? ` (跳过 ${host.skipped})` : '') + `<br>写回方式: <b>${modeTxt}</b>`;
+  const ready = host.files.length > 0;
+  $('#btnGo').disabled = !ready;
+  $('#cmdRun').classList.toggle('disabled', !ready);
+  setStatus(`宿主「${host.name}」已就绪 (${host.files.length} 个文件)`, 'var(--green)');
+}
+
+async function pickFolder() {
+  if (window.showDirectoryPicker) {
+    try { const h = await showDirectoryPicker({ mode: 'readwrite' }); const out = []; await collectFromHandle(h, '', out); await materialize(out, h.name, h); }
+    catch (e) { if (e.name !== 'AbortError') log('sys', '选择失败: ' + e.message, 't-err'); }
+  } else $('#fallback').click();
+}
+async function loadSelfHost() {
+  if (standaloneMode) { alert('当前为浏览器直开模式，请直接点击「感染本地宿主文件夹」选择项目的 venom 文件夹即可对核心大脑自迭代！'); pickFolder(); return; }
+  try {
+    setStatus('正在加载核心大脑源码…', 'var(--purple)');
+    const r = await (await fetch(API + '/api/self-host')).json();
+    const total = (r.files || []).reduce((s, f) => s + f.content.length, 0);
+    host = { name: r.name || 'venom-core-brain', dirHandle: null, isSelf: true, files: r.files || [], skipped: 0, total };
+    renderHost();
+    log('sys', `已挂载核心大脑自身源码 (${host.files.length} 个核心文件)，准备自我迭代。`);
+  } catch (e) {
+    log('sys', '加载核心大脑失败: ' + e.message, 't-err');
+    setStatus('加载核心大脑失败', 'var(--coral)');
+  }
+}
+
+$('#dropzone').onclick = pickFolder;
+$('#fallback').onchange = async e => {
+  const fl = [...e.target.files]; if (!fl.length) return;
+  const name = fl[0].webkitRelativePath.split('/')[0];
+  const out = fl.map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), getFile: async () => f }))
+    .filter(f => !f.path.split('/').some(s => SKIP_DIR.has(s) || s.startsWith('.')));
+  await materialize(out, name, null);
+};
+
+['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); $('#desktop').classList.add('drag-over'); }));
+window.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#desktop').classList.remove('drag-over'); });
+window.addEventListener('drop', async e => {
+  e.preventDefault(); $('#desktop').classList.remove('drag-over');
+  const item = [...(e.dataTransfer.items || [])].find(i => i.kind === 'file'); if (!item) return;
+  const hp = item.getAsFileSystemHandle ? item.getAsFileSystemHandle() : null;
+  const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+  try {
+    const out = [];
+    if (hp) {
+      const h = await hp;
+      if (h && h.kind === 'directory') {
+        try { await h.requestPermission({ mode: 'readwrite' }); } catch {}
+        await collectFromHandle(h, '', out); await materialize(out, h.name, h); return;
+      }
+    }
+    if (entry && entry.isDirectory) { await collectFromEntry(entry, '', out); await materialize(out, entry.name, null); }
+    else log('sys', '请拖入文件夹而不是单个文件。', 't-err');
+  } catch (err) { log('sys', '读取宿主失败: ' + err.message, 't-err'); }
+});
+
+/* ============ 日志 & 仪表盘 ============ */
+const logEl = $('#log');
+function log(tag, msg, cls) {
+  const labels = { sys:'[SYSTEM]', sota:'[SOTA]', actor:'[ACTOR]', judge:'[JUDGE]', mem:'[MEMORY]' };
+  const d = document.createElement('div');
+  const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  d.innerHTML = `<span class="ts">${ts}</span><span class="tag ${cls || 't-' + tag}">${labels[tag] || tag}</span> ${esc(msg)}`;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function setScore(v) {
+  $('#score').textContent = v == null ? '--' : Math.round(v);
+  $('#ringp').style.strokeDashoffset = 326.7 * (1 - (v || 0) / 100);
+}
+const scoreColor = s => s >= targetVal ? 'var(--green)' : s >= 80 ? 'var(--amber)' : 'var(--coral)';
+
+/* ============ SSE 事件处理 ============ */
+let bars = {};
+function resetRun() {
+  $('#iters').innerHTML = ''; $('#cntIters').textContent = '0'; $('#cntFiles').textContent = '0';
+  $('#trend').innerHTML = `<div class="thr" style="bottom:${targetVal}%"><i>${targetVal} SOTA</i></div>`;
+  bars = {}; setScore(null); logEl.innerHTML = '';
+  $('#finalWrap').style.display = 'none'; $('#finalWrap').innerHTML = '';
+  $('#sotaCard').style.display = 'none'; $('#memCard').style.display = 'none';
+  $('#memBox').innerHTML = ''; evolved = [];
+  $('#fileList').innerHTML = '<div class="empty-state" style="padding:16px">等待进化产物…</div>';
+  $('#filePreview').textContent = '选择左侧文件查看进化后的完整内容…';
+}
+
+function renderFilesTab() {
+  const changed = evolved.filter(f => f.changed);
+  $('#cntFiles').textContent = String(changed.length);
+  if (!changed.length) return;
+  $('#fileList').innerHTML = changed.map((f, i) =>
+    `<div class="file-row ${i === 0 ? 'active' : ''}" data-idx="${i}">${f.is_new ? '+ ' : '✎ '}${esc(f.path)}${f.diff ? ` (+${f.diff.added}/-${f.diff.removed})` : ''}</div>`
+  ).join('');
+  $('#filePreview').textContent = changed[0].content;
+  $$('#fileList .file-row').forEach(el => {
+    el.onclick = () => {
+      $$('#fileList .file-row').forEach(x => x.classList.remove('active'));
+      el.classList.add('active');
+      $('#filePreview').textContent = changed[Number(el.dataset.idx)].content;
+    };
+  });
+}
+
+async function onEvent(ev) {
+  switch (ev.type) {
+    case 'mode':
+      $('#b-mode').innerHTML = `<span class="dot"></span>${ev.mode === 'llm' ? esc(ev.model) : '离线演示模式'}`;
+      $('#b-mode').className = 'pill ' + (ev.mode === 'llm' ? 'ok' : 'warn');
+      break;
+    case 'log': log(ev.tag || 'sys', ev.msg); break;
+    case 'scan': log('sys', `扫描完成: ${ev.file_count} 个文件, ${(ev.bytes/1024).toFixed(1)} KB, 语言 ${JSON.stringify(ev.langs)}`); break;
+    case 'memory_recall':
+      $('#memCard').style.display = '';
+      if (!ev.skills.length) {
+        log('mem', '记忆库暂无相似技能（首次感染此类宿主）。');
+        $('#memBox').innerHTML = '<div style="font-size:11.5px;color:var(--txt-3)">暂无可复用技能 — 高分进化后将自动蒸馏。</div>';
+      } else {
+        log('mem', `召回 ${ev.skills.length} 条 Voyager 高分技能，注入 Actor。`);
+        $('#memBox').innerHTML = ev.skills.map(s => `<div class="skill-item"><b>${esc(s.title)}</b> (${s.score}分 · 相似度 ${s.similarity})<br>${esc(s.strategy)}</div>`).join('');
+      }
+      break;
+    case 'sota':
+      $('#sotaCard').style.display = '';
+      $('#sotaDomain').textContent = ev.domain || '';
+      $('#kw').innerHTML = (ev.keywords || []).map(k => `<span>${esc(k)}</span>`).join('');
+      $('#dims').innerHTML = (ev.dimensions || []).map((d, i) =>
+        `<div class="dim" data-dim="${esc(d.name)}"><span>${esc(d.name)} <span style="color:var(--txt-3)">×${d.weight}</span></span><div class="meter"><i id="dm${i}"></i></div><span id="dv${i}" style="color:var(--txt-3);text-align:right">—</span><div class="std">${esc(d.standard)}</div></div>`
+      ).join('');
+      $('#gap').textContent = ev.gap_analysis || '';
+      log('sota', `领域锚定: ${ev.domain}; 构建 ${ev.dimensions.length} 个 SOTA 维度。`);
+      break;
+    case 'iter_start': {
+      $('#cntIters').textContent = String(ev.iter);
+      log('actor', `═══ 第 ${ev.iter}/${ev.max_iter} 轮进化开始 ═══`);
+      const el = document.createElement('div'); el.className = 'iter-card';
+      el.innerHTML = `<div class="iter-head"><h4><span>🧬 Iteration ${ev.iter} ${ev.paradigm_shift ? '<span class="chip" style="color:var(--amber);border-color:rgba(255,214,10,.4)">⚡ 范式跃迁</span>' : ''}</span></h4><span class="iter-score" id="is${ev.iter}">…</span></div>
+        <div class="block mut" id="im${ev.iter}"><span class="bt">Actor · 跨界变异</span><span class="pending">正在合成跨领域重构方案…</span></div>`;
+      $('#iters').prepend(el);
+      const b = document.createElement('div'); b.className = 'bar'; b.style.height = '4%'; b.innerHTML = '<span>…</span>'; $('#trend').appendChild(b); bars[ev.iter] = b;
+      break;
+    }
+    case 'actor': {
+      const x = ev.inspiration || {};
+      $('#im' + ev.iter).innerHTML = `<span class="bt">Actor · 跨界变异</span>
+        <b>${esc(x.source_domain)}</b> → ${esc(x.concept)}<br>${esc(x.application)}<br>
+        <span style="color:var(--txt-3)">方案:</span> ${esc(ev.plan)}
+        <div class="chips">${(ev.changed || []).map(p => `<span class="chip">✎ ${esc(p)}</span>`).join('') || '<span class="chip">无文件变更</span>'}</div>
+        <div class="pending" id="ip${ev.iter}" style="margin-top:8px">⚖ Judge 正在沙箱验证并打分…</div>`;
+      log('actor', `跨界灵感: ${x.source_domain} · ${x.concept}`);
+      break;
+    }
+    case 'eval': {
+      const s = ev.score; setScore(s);
+      $('#is' + ev.iter).textContent = `${s}/100`; $('#is' + ev.iter).style.color = scoreColor(s);
+      const b = bars[ev.iter]; b.style.height = Math.max(4, s) + '%'; b.firstChild.textContent = s; if (s >= targetVal) b.classList.add('win');
+      const dsc = ev.dimension_scores || {};
+      $$('.dim').forEach((row, i) => {
+        const v = dsc[row.dataset.dim];
+        if (v != null) { $('#dm' + i).style.width = v + '%'; $('#dv' + i).textContent = v; }
+      });
+      const st = ev.static || {};
+      $('#ip' + ev.iter).outerHTML = `
+        <div class="block"><span class="bt">沙箱静态检查</span><div class="chips">${st.ok ? '<span class="chip good">✔ 全部通过</span>' : (st.issues || []).map(i => `<span class="chip bad">✘ ${esc(i)}</span>`).join('')}<span class="chip">${esc((st.checks || []).join(' · '))}</span></div></div>
+        <div class="block gp"><span class="bt">SOTA 差距</span>${(ev.gaps || []).map(g => '• ' + esc(g)).join('<br>') || '无'}</div>
+        <div class="block ref"><span class="bt">Reflection · 反思日志</span>${esc(ev.reflection)}</div>`;
+      log('judge', `得分 ${s}/100 — ${s >= targetVal ? '✔ 超越 SOTA' : '继续迭代'}`);
+      break;
+    }
+    case 'file': evolved.push(ev); renderFilesTab(); break;
+    case 'skill':
+      $('#memCard').style.display = '';
+      $('#memBox').insertAdjacentHTML('beforeend', `<div class="skill-item"><b>🧠 新技能蒸馏: ${esc(ev.skill.title)}</b><br>${esc(ev.skill.strategy)}</div>`);
+      $('#b-mem').textContent = `记忆 ${ev.total}`;
+      log('mem', `Voyager 蒸馏完成 → 「${ev.skill.title}」已固化 (共 ${ev.total} 条)`);
+      break;
+    case 'done': await finish(ev); break;
+    case 'error':
+      log('sys', '错误: ' + ev.message, 't-err');
+      $('#brandIcon').classList.remove('pulse'); $('#btnGo').disabled = false;
+      setStatus('进化异常终止', 'var(--coral)');
+      break;
+  }
+}
+
+async function finish(ev) {
+  $('#brandIcon').classList.remove('pulse'); $('#btnGo').disabled = false;
+  const changed = evolved.filter(f => f.changed);
+  const fw = $('#finalWrap'); fw.style.display = '';
+  fw.innerHTML = `<div class="final-banner ${ev.surpassed ? '' : 'warn'}">
+    <div>
+      <b>${ev.surpassed ? '🏆 已超越 SOTA 标准' : '⚠ 输出历史最佳版本'}</b> · 最终得分 <b>${ev.final_score}</b> (第 ${ev.best_iter}/${ev.iterations} 轮) · 变更 <b>${changed.length}</b> 个文件
+      <div id="wbmsg" style="font-size:11.5px;color:var(--txt-2);margin-top:2px"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap" id="wbBtns"></div>
+  </div>`;
+  setStatus(`进化完成: ${ev.final_score}/100 (${changed.length} 个文件已就绪)`, ev.surpassed ? 'var(--green)' : 'var(--amber)');
+  if (!changed.length) return;
+  const btns = $('#wbBtns');
+  if (host.isSelf) {
+    const b = document.createElement('button'); b.className = 'rc-btn primary'; b.textContent = '🧠 写回核心大脑';
+    b.onclick = () => writeBackSelf(changed); btns.appendChild(b);
+  } else if (host.dirHandle) {
+    const b = document.createElement('button'); b.className = 'rc-btn primary'; b.textContent = '☣ 覆盖写入宿主';
+    b.onclick = () => writeBackHost(changed); btns.appendChild(b);
+    await writeBackHost(changed);
+  }
+  const dl = document.createElement('button'); dl.className = 'rc-btn'; dl.textContent = '⬇ 下载文件';
+  dl.onclick = () => changed.forEach((f, i) => setTimeout(() => downloadFile(f), i * 220));
+  btns.appendChild(dl);
+}
+
+function downloadFile(f) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([f.content], { type: 'text/plain' }));
+  a.download = f.path.replace(/\//g, '__'); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function dirFor(root, parts, create) { let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, { create }); return d; }
+async function writeFile(root, path, content) { const parts = path.split('/'); const name = parts.pop(); const d = await dirFor(root, parts, true); const fh = await d.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(content); await w.close(); }
+
+async function writeBackHost(changed) {
+  const msg = $('#wbmsg');
+  try {
+    if ((await host.dirHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+      if ((await host.dirHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('未授予写权限');
+    }
+    for (const f of changed) {
+      const orig = host.files.find(x => x.path === f.path);
+      if (orig) await writeFile(host.dirHandle, '.venom_backup/' + f.path, orig.content);
+      await writeFile(host.dirHandle, f.path, f.content);
+    }
+    msg.textContent = `✔ 已原地写入 ${changed.length} 个文件到「${host.name}」（原文件已备份至 .venom_backup/）`;
+    log('sys', msg.textContent);
+  } catch (e) {
+    msg.textContent = '写回失败: ' + e.message + '（可点击下载文件）';
+    log('sys', msg.textContent, 't-err');
+  }
+}
+
+async function writeBackSelf(changed) {
+  const msg = $('#wbmsg');
+  try {
+    const res = await fetch(API + '/api/self-writeback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: changed.map(f => ({ path: f.path, content: f.content })) }),
+    });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || '写回失败');
+    msg.textContent = `✔ 核心大脑已自我更新 ${d.written.length} 个文件（原文件备份至 .venom_backup/）`;
+    log('sys', msg.textContent);
+  } catch (e) {
+    msg.textContent = '核心大脑写回失败: ' + e.message;
+    log('sys', msg.textContent, 't-err');
+  }
+}
+
+/* ============ 浏览器直开零依赖引擎 (无后端时自动接管) ============ */
+let standaloneMode = false;
+const LS_CFG = 'venom_standalone_cfg_v1';
+const LS_MEM = 'venom_standalone_mem_v1';
+
+function getLocalCfg() {
+  try {
+    return Object.assign({ api_key: '', base_url: 'https://api.openai.com/v1', model: 'gpt-4o', max_iter: 5, target: 95, temperature: 0.8, timeout: 180 }, JSON.parse(localStorage.getItem(LS_CFG) || '{}'));
+  } catch {
+    return { api_key: '', base_url: 'https://api.openai.com/v1', model: 'gpt-4o', max_iter: 5, target: 95, temperature: 0.8, timeout: 180 };
+  }
+}
+function saveLocalCfg(c) { localStorage.setItem(LS_CFG, JSON.stringify(c)); }
+function normUrl(u) {
+  let s = String(u || '').trim().replace(/\/+$/, '');
+  if (s.endsWith('/chat/completions')) s = s.slice(0, -'/chat/completions'.length).replace(/\/+$/, '');
+  return s || 'https://api.openai.com/v1';
+}
+function maskKey(k) { return !k ? '' : k.length <= 10 ? '*'.repeat(k.length) : k.slice(0, 6) + '...' + k.slice(-4); }
+function getLocalMem() { try { return JSON.parse(localStorage.getItem(LS_MEM) || '[]'); } catch { return []; } }
+function addLocalMem(sk) {
+  const all = getLocalMem().filter(s => s.title !== sk.title);
+  all.push(Object.assign({}, sk, { created_at: Math.floor(Date.now() / 1000) }));
+  localStorage.setItem(LS_MEM, JSON.stringify(all));
+  return all.length;
+}
+function extractJsonLoose(t) {
+  let s = String(t || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  try { return JSON.parse(s); } catch {}
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) return JSON.parse(s.slice(a, b + 1));
+  throw new Error('LLM 未返回合法 JSON');
+}
+async function browserLlmCall(c, sys, usr, temp) {
+  const res = await fetch(normUrl(c.base_url) + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.api_key },
+    body: JSON.stringify({ model: c.model, temperature: temp, messages: [{ role: 'system', content: sys + '\n\n只输出合法 JSON 对象。' }, { role: 'user', content: usr }] }),
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + (await res.text()).slice(0, 160));
+  const j = await res.json();
+  return extractJsonLoose(j.choices?.[0]?.message?.content || '');
+}
+function browserSandboxCheck(orig, cand) {
+  const issues = [], checks = new Set(['非空检查']);
+  for (const [path, content] of Object.entries(cand)) {
+    if (!content.trim()) { issues.push(path + ': 内容为空'); continue; }
+    const ext = extOf(path);
+    if (ext === 'json') { checks.add('JSON.parse'); try { JSON.parse(content); } catch (e) { issues.push(path + ': JSON 非法'); } }
+    if (orig[path] && orig[path].length > 400 && content.length < orig[path].length * 0.4) issues.push(path + ': 内容大幅缩水');
+  }
+  return { ok: issues.length === 0, issues, checks: [...checks] };
+}
+async function runBrowserEvolution() {
+  const c = getLocalCfg(), llm = Boolean(c.api_key);
+  const orig = Object.fromEntries(host.files.map(f => [f.path, f.content]));
+  await onEvent({ type: 'mode', mode: llm ? 'llm' : 'demo', model: c.model, max_iter: maxIterVal });
+  await onEvent({ type: 'scan', file_count: host.files.length, bytes: host.total, langs: {} });
+  await onEvent({ type: 'log', tag: 'sota', msg: '浏览器直连引擎：正在构建 SOTA 维度表…' });
+
+  let sota;
+  if (llm) {
+    const snap = host.files.map(f => `=== FILE: ${f.path} ===\n${f.content}`).join('\n').slice(0, 40000);
+    sota = await browserLlmCall(c, '你是顶级技术评审主席。输出 JSON: {"domain":str,"keywords":[str],"dimensions":[{"name":str,"standard":str,"weight":int}],"gap_analysis":str}', '项目名: ' + host.name + '\n\n' + snap, 0.4);
+  } else {
+    sota = {
+      domain: '本地项目 (浏览器离线演示)', keywords: ['整洁度', '健壮性', '可追溯'],
+      dimensions: [
+        { name: '静态正确性', standard: 'JSON/文本校验通过，无缩水', weight: 30 },
+        { name: '代码整洁度', standard: '无行尾空白、统一结尾换行', weight: 30 },
+        { name: 'Web 基础规范', standard: 'HTML 含 lang/charset/viewport', weight: 20 },
+        { name: '进化可追溯', standard: '生成 VENOM_EVOLUTION.md', weight: 20 },
+      ],
+      gap_analysis: '【浏览器直开演示模式】未配置 API Key。在右下角「API 配置」填入密钥后，浏览器将直接调用自定义大模型接口。',
+    };
+  }
+  await onEvent({ type: 'sota', ...sota });
+  const mem = getLocalMem().slice(0, 3);
+  await onEvent({ type: 'memory_recall', skills: mem.map(s => ({ title: s.title, strategy: s.strategy, similarity: 0.9, score: s.score || 95 })) });
+
+  let best = { score: -1, files: { ...orig }, iter: 0, inspiration: null, plan: '' };
+  let cur = { ...orig }, reflection = '', passed = false, it = 0, stag = 0;
+  for (it = 1; it <= maxIterVal; it++) {
+    if (best.score >= 0) cur = { ...best.files };
+    const shift = stag >= 2;
+    await onEvent({ type: 'iter_start', iter: it, max_iter: maxIterVal, paradigm_shift: shift });
+    let cd = { source_domain: '游戏引擎', concept: '状态机与脏标记(演示)', application: '清理空白与规范化结构' };
+    let plan = '浏览器启发式修复', changed = [];
+    if (llm) {
+      const snap = Object.entries(cur).map(([k, v]) => `=== FILE: ${k} ===\n${v}`).join('\n').slice(0, 45000);
+      const out = await browserLlmCall(c, '你是 Venom Actor。每轮引入跨领域概念融合，输出 JSON: {"cross_domain":{"source_domain":str,"concept":str,"application":str},"plan":str,"files":[{"path":str,"content":str}]}', `SOTA:${JSON.stringify(sota.dimensions)}\n反思:${reflection || '无'}\n${shift ? '【停滞逃逸】必须架构级重构!\n' : ''}${snap}`, Math.min(1.1, (c.temperature || 0.8) + (shift ? 0.2 : 0)));
+      cd = out.cross_domain || cd; plan = out.plan || '';
+      for (const f of out.files || []) if (f.path && typeof f.content === 'string') { cur[f.path] = f.content; changed.push(f.path); }
+    } else {
+      await new Promise(r => setTimeout(r, 350));
+      for (const [k, v] of Object.entries(cur)) {
+        let nv = k.endsWith('.md') ? v : v.replace(/[ \t]+$/gm, '');
+        if (!nv.endsWith('\n')) nv += '\n';
+        if (nv !== v) { cur[k] = nv; changed.push(k); }
+      }
+      if (!('VENOM_EVOLUTION.md' in cur)) { cur['VENOM_EVOLUTION.md'] = '# Venom 进化报告\n\n由浏览器直连引擎生成。\n'; changed.push('VENOM_EVOLUTION.md'); }
+    }
+    await onEvent({ type: 'actor', iter: it, inspiration: cd, plan, changed });
+    const st = browserSandboxCheck(orig, cur);
+    let score = 96, gaps = [], dsc = {};
+    if (llm) {
+      const ev = await browserLlmCall(c, '你是严苛评审官 Judge。输出 JSON: {"score":int,"dimension_scores":{},"gaps":[str],"reflection":str}', `SOTA:${JSON.stringify(sota.dimensions)}\n沙箱:${JSON.stringify(st)}\n文件:${Object.keys(cur).join(',')}`, 0.2);
+      score = Math.max(0, Math.min(100, Math.round(Number(ev.score) || 0)));
+      if (!st.ok) score = Math.min(score, 60);
+      gaps = ev.gaps || []; reflection = ev.reflection || ''; dsc = ev.dimension_scores || {};
+    } else {
+      score = st.ok ? 96 : 60; reflection = '浏览器静态检查通过，格式已规范化。';
+      for (const d of sota.dimensions) dsc[d.name] = score;
+    }
+    await onEvent({ type: 'eval', iter: it, score, dimension_scores: dsc, static: st, gaps, reflection });
+    if (st.ok && score > best.score) { best = { score, files: { ...cur }, iter: it, inspiration: cd, plan }; stag = 0; }
+    else stag++;
+    if (score >= targetVal && st.ok) { passed = true; break; }
+  }
+  const finalFiles = best.score >= 0 ? { ...best.files } : { ...orig };
+  if ($('#injectStd').checked) {
+    finalFiles['.venom/sota_standard.json'] = JSON.stringify({ venom_version: '3.0-browser', host_name: host.name, domain: sota.domain, target_score: targetVal, last_score: Math.max(best.score, 0), dimensions: sota.dimensions }, null, 2) + '\n';
+  }
+  for (const [path, content] of Object.entries(finalFiles)) {
+    if (orig[path] !== content) {
+      await onEvent({ type: 'file', path, content, changed: true, is_new: !(path in orig), diff: { added: content.split('\n').length, removed: (orig[path] || '').split('\n').length } });
+    }
+  }
+  if (best.score >= 80 && best.inspiration) {
+    const sk = { title: sota.domain + ' 浏览器进化策略', domain: sota.domain, strategy: best.plan || best.inspiration.concept, score: best.score };
+    const total = addLocalMem(sk);
+    await onEvent({ type: 'skill', skill: sk, total });
+  }
+  await onEvent({ type: 'done', final_score: Math.max(best.score, 0), surpassed: passed, iterations: it, best_iter: best.iter, snapshot_dir: '浏览器本地内存' });
+}
+
+/* ============ 发起进化 ============ */
+async function runEvolution() {
+  if (!host || !host.files.length) return;
+  resetRun(); switchTab('iters');
+  $('#btnGo').disabled = true; $('#brandIcon').classList.add('pulse');
+  setStatus(`正在进化宿主「${host.name}」…`, 'var(--coral)');
+  log('sys', `☣ Venom 已附着于「${host.name}」，启动递归进化…`);
+  if (standaloneMode) { try { await runBrowserEvolution(); } catch (e) { onEvent({ type: 'error', message: e.message }); } return; }
+  try {
+    const res = await fetch(API + '/api/evolve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: host.name,
+        files: host.files,
+        max_iter: maxIterVal,
+        inject_standard: $('#injectStd').checked,
+      }),
+    });
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const line = chunk.split('\n').find(l => l.startsWith('data:')); if (!line) continue;
+        try { await onEvent(JSON.parse(line.slice(5).trim())); } catch (e) { console.error(e); }
+      }
+    }
+  } catch (e) { onEvent({ type: 'error', message: e.message }); }
+}
+
+/* ============ 命令面板 & 快捷键 ============ */
+function execCmd(name) {
+  if (name === 'pick') pickFolder();
+  else if (name === 'self') loadSelfHost();
+  else if (name === 'run') runEvolution();
+  else if (name === 'cfg') openCfg();
+}
+$$('.cmd-item').forEach(el => el.onclick = () => execCmd(el.dataset.cmd));
+$('#btnGo').onclick = runEvolution;
+$('#btnSelf').onclick = loadSelfHost;
+$('#btnCfg').onclick = openCfg;
+
+$('#cmdSearch').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  $$('.cmd-item').forEach(el => {
+    const match = !q || el.textContent.toLowerCase().includes(q) || (el.dataset.kw || '').toLowerCase().includes(q);
+    el.style.display = match ? '' : 'none';
+  });
+});
+
+/* ============ API 配置弹窗 ============ */
+async function openCfg() {
+  $('#cfgTestMsg').textContent = '';
+  try {
+    const c = standaloneMode ? (() => { const lc = getLocalCfg(); return { ...lc, has_api_key: Boolean(lc.api_key), api_key_masked: maskKey(lc.api_key) }; })() : await (await fetch(API + '/api/config')).json();
+    $('#keyHint').textContent = c.has_api_key ? `(已配置: ${c.api_key_masked})` : '(未配置)';
+    $('#inKey').value = c.has_api_key ? '***' : '';
+    $('#inUrl').value = c.base_url || '';
+    $('#inModel').value = c.model || 'gpt-4o';
+    $('#inIter').value = c.max_iter || 5;
+    $('#inTarget').value = c.target || 95;
+    $('#inTemp').value = c.temperature ?? 0.8;
+    $('#inTimeout').value = c.timeout ?? 180;
+  } catch {}
+  $('#cfgModal').classList.add('open');
+  setTimeout(() => $('#inKey').focus(), 40);
+}
+function closeCfg() { $('#cfgModal').classList.remove('open'); }
+$('#cfgCancel').onclick = closeCfg;
+$('#toggleKey').onclick = () => { $('#inKey').type = $('#inKey').type === 'password' ? 'text' : 'password'; };
+$$('.preset').forEach(p => p.onclick = () => {
+  if (p.dataset.clear) $('#inKey').value = '';
+  $('#inUrl').value = p.dataset.url || '';
+  $('#inModel').value = p.dataset.model || 'gpt-4o';
+});
+async function saveCfgPayload() {
+  const payload = {
+    api_key: $('#inKey').value,
+    base_url: $('#inUrl').value,
+    model: $('#inModel').value,
+    max_iter: Number($('#inIter').value) || 5,
+    target: Number($('#inTarget').value) || 95,
+    temperature: Number($('#inTemp').value),
+    timeout: Number($('#inTimeout').value) || 180,
+    save_env: true,
+  };
+  if (standaloneMode) {
+    const cur = getLocalCfg();
+    const next = {
+      api_key: payload.api_key === '***' ? cur.api_key : String(payload.api_key || '').trim(),
+      base_url: normUrl(payload.base_url),
+      model: String(payload.model || 'gpt-4o').trim() || 'gpt-4o',
+      max_iter: payload.max_iter, target: payload.target, temperature: payload.temperature, timeout: payload.timeout,
+    };
+    saveLocalCfg(next);
+    return { ok: true, has_api_key: Boolean(next.api_key), ...next };
+  }
+  return await (await fetch(API + '/api/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  })).json();
+}
+$('#cfgTest').onclick = async () => {
+  const msg = $('#cfgTestMsg');
+  msg.style.color = 'var(--txt-2)';
+  msg.textContent = '正在应用配置并测试 API 连通性…';
+  try {
+    await saveCfgPayload();
+    let res;
+    if (standaloneMode) {
+      const lc = getLocalCfg();
+      if (!lc.api_key) res = { ok: false, error: '未填写 API Key' };
+      else {
+        const t0 = performance.now();
+        const r = await fetch(normUrl(lc.base_url) + '/chat/completions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + lc.api_key },
+          body: JSON.stringify({ model: lc.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Reply with OK' }] }),
+        });
+        if (!r.ok) res = { ok: false, error: 'HTTP ' + r.status };
+        else res = { ok: true, model: lc.model, latency_ms: Math.round(performance.now() - t0) };
+      }
+    } else {
+      res = await (await fetch(API + '/api/config/test', { method: 'POST' })).json();
+    }
+    if (res.ok) {
+      msg.style.color = 'var(--green)';
+      msg.textContent = `✔ 连接成功！模型: ${res.model} · 延迟 ${res.latency_ms} ms`;
+    } else {
+      msg.style.color = 'var(--coral)';
+      msg.textContent = `✘ 连接失败: ${res.error || '未知错误'}`;
+    }
+    await boot();
+  } catch (e) {
+    msg.style.color = 'var(--coral)';
+    msg.textContent = '✘ 测试异常: ' + e.message;
+  }
+};
+$('#cfgSave').onclick = async () => {
+  try {
+    const r = await saveCfgPayload();
+    maxIterVal = r.max_iter || 5; targetVal = r.target || 95;
+    $('#targetLbl').textContent = `目标 ${targetVal}`;
+    closeCfg();
+    await boot();
+    setStatus(`配置已更新: ${r.has_api_key ? r.model : '离线演示模式'}`, 'var(--green)');
+  } catch (e) { alert('保存失败: ' + e.message); }
+};
+
+document.addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === 'Escape' && $('#cfgModal').classList.contains('open')) { closeCfg(); return; }
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmdSearch').focus(); }
+  else if (mod && e.key === ',') { e.preventDefault(); openCfg(); }
+  else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); pickFolder(); }
+  else if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); loadSelfHost(); }
+  else if (mod && e.key === 'Enter') { e.preventDefault(); runEvolution(); }
+});
+
+/* ============ 启动 ============ */
+async function boot() {
+  try {
+    const h = await (await fetch(API + '/api/health')).json();
+    maxIterVal = h.max_iter || 5; targetVal = h.target || 95;
+    $('#targetLbl').textContent = `目标 ${targetVal}`;
+    $('#b-mode').innerHTML = `<span class="dot"></span>${h.mode === 'llm' ? esc(h.model) : '离线演示模式'}`;
+    $('#b-mode').className = 'pill ' + (h.mode === 'llm' ? 'ok' : 'warn');
+    $('#b-mem').textContent = `记忆 ${h.memory_count}`;
+  } catch {
+    standaloneMode = true;
+    const lc = getLocalCfg();
+    maxIterVal = lc.max_iter || 5; targetVal = lc.target || 95;
+    $('#targetLbl').textContent = `目标 ${targetVal}`;
+    $('#b-mode').innerHTML = `<span class="dot"></span>${lc.api_key ? esc(lc.model) + ' (直连)' : '浏览器直开演示'}`;
+    $('#b-mode').className = 'pill ' + (lc.api_key ? 'ok' : 'warn');
+    $('#b-mem').textContent = `记忆 ${getLocalMem().length}`;
+    setStatus('浏览器零依赖直开模式已就绪（无需启动后端）', 'var(--green)');
+  }
+}
+boot();
+})();
+</script>
+</body>
+</html>

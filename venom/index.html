@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VENOM // BLACK-OPS RECURSIVE EVOLUTION LAB</title>
+<style>
+:root{
+  --bg:#050608;
+  --bg-panel:rgba(12,15,21,.88);
+  --bg-card:rgba(17,21,30,.78);
+  --bg-hover:rgba(34,211,238,.07);
+  --line:#1d2330;
+  --line-hi:rgba(34,211,238,.38);
+  --txt:#e6edf3;
+  --txt-2:#8b949e;
+  --txt-3:#565e6b;
+  --cyan:#22d3ee;
+  --emerald:#10b981;
+  --violet:#a78bfa;
+  --crimson:#f43f5e;
+  --amber:#f59e0b;
+  --mono:"SF Mono",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;height:100%;overflow:hidden;
+  background:var(--bg);color:var(--txt);
+  font-family:var(--sans);font-size:13px;
+  -webkit-font-smoothing:antialiased;
+}
+body{
+  background-image:
+    linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px),
+    radial-gradient(900px 520px at 12% 0%,rgba(34,211,238,.09),transparent 60%),
+    radial-gradient(800px 520px at 88% 100%,rgba(167,139,250,.08),transparent 60%);
+  background-size:32px 32px,32px 32px,100% 100%,100% 100%;
+}
+
+/* Shell */
+.shell{height:100%;display:flex;flex-direction:column;padding:12px;gap:10px}
+.shell.drag-over .stage{border-color:var(--emerald);box-shadow:0 0 0 1px rgba(16,185,129,.4),inset 0 0 40px rgba(16,185,129,.08)}
+
+/* Top Ops Bar */
+.topbar{
+  height:48px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:0 14px;background:var(--bg-panel);border:1px solid var(--line);border-radius:12px;
+  backdrop-filter:blur(20px);
+}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-mark{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(135deg,#0891b2,#6366f1);color:#fff;font-family:var(--mono);font-weight:800;font-size:12px;
+  box-shadow:0 0 16px rgba(34,211,238,.25);
+}
+.brand-title{font-family:var(--mono);font-size:12.5px;font-weight:700;letter-spacing:.14em}
+.brand-title span{color:var(--cyan)}
+.brand-sub{font-family:var(--mono);font-size:10px;color:var(--txt-3);letter-spacing:.08em}
+
+.ops-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{
+  font-family:var(--mono);font-size:11px;padding:4px 10px;border-radius:6px;
+  background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--txt-2);
+  display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;
+}
+.pill.ok{color:var(--emerald);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.07)}
+.pill.warn{color:var(--amber);border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.07)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* Buttons */
+button.btn{
+  background:rgba(255,255,255,.04);color:var(--txt);border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;font:inherit;font-size:12px;font-weight:500;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.16s;
+}
+button.btn:hover{border-color:var(--line-hi);background:var(--bg-hover)}
+button.btn:disabled{opacity:.38;cursor:not-allowed}
+button.btn.pri{
+  background:linear-gradient(135deg,#0891b2,#2563eb);border-color:rgba(34,211,238,.45);
+  color:#fff;font-weight:600;box-shadow:0 2px 14px rgba(34,211,238,.25);
+}
+button.btn.pri:hover{filter:brightness(1.1)}
+button.btn.danger{color:var(--crimson);border-color:rgba(244,63,94,.3)}
+kbd{
+  font-family:var(--mono);font-size:10px;padding:2px 5px;border-radius:4px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--txt-3);
+}
+
+/* Main Workspace */
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:410px 1fr;gap:10px}
+@media(max-width:980px){.grid{grid-template-columns:1fr;overflow:auto}}
+
+.col-l,.col-r{
+  display:flex;flex-direction:column;gap:10px;min-height:0;
+}
+.col-l{overflow:auto;padding-right:2px}
+.col-r{
+  background:var(--bg-panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+}
+
+/* Cards */
+.card{
+  background:var(--bg-panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.03);
+}
+.card-h{
+  font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--txt-3);margin-bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;
+}
+
+/* Interactive Symbiote Stage (Draggable Icon -> Drop Folder to Evolve) */
+.stage{
+  position:relative;height:250px;flex:none;overflow:hidden;border-radius:12px;
+  border:1px dashed #262e3f;
+  background:
+    radial-gradient(circle at 50% 50%,rgba(34,211,238,.08),transparent 65%),
+    var(--bg-panel);
+  transition:.25s;
+}
+.stage-hud{
+  position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;
+  font-family:var(--mono);font-size:10px;color:var(--txt-3);pointer-events:none;z-index:2;
+}
+.stage-hint{
+  position:absolute;bottom:10px;left:12px;right:12px;text-align:center;
+  font-size:11.5px;color:var(--txt-2);pointer-events:none;z-index:2;
+}
+.stage-hint b{color:var(--cyan)}
+.orb-wrap{
+  position:absolute;left:50%;top:50%;width:156px;height:156px;margin:-78px 0 0 -78px;
+  cursor:grab;touch-action:none;z-index:3;
+  filter:drop-shadow(0 0 22px rgba(34,211,238,.35));
+  transition:filter .35s;
+}
+.orb-wrap.snap{transition:left .45s cubic-bezier(.2,1.4,.4,1),top .45s cubic-bezier(.2,1.4,.4,1),filter .35s}
+.orb-wrap:active{cursor:grabbing}
+.goo{position:absolute;inset:0;filter:url(#goo)}
+.core{
+  position:absolute;inset:28px;
+  background:radial-gradient(circle at 35% 30%,#232b3b,#090c12 58%,#020305);
+  border-radius:48% 52% 55% 45%/52% 45% 55% 48%;
+  animation:morph 6s ease-in-out infinite;
+}
+.drip{
+  position:absolute;left:60px;top:60px;width:34px;height:34px;border-radius:50%;
+  background:#090c12;animation:orbit var(--d) linear infinite;
+}
+@keyframes orbit{from{transform:rotate(var(--a)) translateX(var(--r)) scale(var(--s))}to{transform:rotate(calc(var(--a) + 360deg)) translateX(var(--r)) scale(var(--s))}}
+@keyframes morph{0%,100%{border-radius:48% 52% 55% 45%/52% 45% 55% 48%}33%{border-radius:58% 42% 45% 55%/45% 58% 42% 55%}66%{border-radius:42% 58% 60% 40%/58% 40% 60% 42%}}
+.eyes{position:absolute;inset:0;pointer-events:none;opacity:.7;transition:opacity .3s}
+.eye{position:absolute;top:62px;width:26px;height:11px;background:#e6edf3;box-shadow:0 0 12px var(--cyan)}
+.eye.l{left:38px;clip-path:polygon(0 100%,100% 0,100% 55%,45% 100%)}
+.eye.r{right:38px;clip-path:polygon(0 0,100% 100%,55% 100%,0 55%)}
+.orb-wrap.hot{filter:drop-shadow(0 0 28px rgba(16,185,129,.75))}
+.orb-wrap.hot .drip{--r:74px!important}
+.orb-wrap.infecting{filter:drop-shadow(0 0 32px rgba(244,63,94,.7))}
+.orb-wrap.infecting .core{animation-duration:1.3s}
+.orb-wrap.done{filter:drop-shadow(0 0 30px rgba(16,185,129,.85))}
+.ring{
+  position:absolute;left:50%;top:50%;width:130px;height:130px;margin:-65px 0 0 -65px;
+  border-radius:50%;border:1.5px solid var(--cyan);opacity:0;pointer-events:none;
+}
+.stage.infecting-on .ring{animation:pulse 2.2s ease-out infinite}
+.stage.infecting-on .ring:nth-child(2){animation-delay:.7s;border-color:var(--emerald)}
+.stage.infecting-on .ring:nth-child(3){animation-delay:1.4s;border-color:var(--violet)}
+@keyframes pulse{0%{transform:scale(.6);opacity:.85}100%{transform:scale(2.8);opacity:0}}
+
+/* Host Meta & Controls */
+.host-info{font-size:12px;color:var(--txt-2);line-height:1.65}
+.host-info b{color:var(--txt)}
+.ctl-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.opt-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:8px;padding-top:8px;border-top:1px solid var(--line);
+  font-size:11.5px;color:var(--txt-2);
+}
+.opt-row label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.opt-row input[type=checkbox]{accent-color:var(--cyan)}
+
+/* Gauge & Trend */
+.score-box{display:flex;align-items:center;gap:14px}
+.gauge{position:relative;width:88px;height:88px;flex:none}
+.gauge svg{transform:rotate(-90deg)}
+.gauge .num{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-family:var(--mono);font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.gauge .num small{display:block;font-size:9.5px;color:var(--txt-3);font-weight:400;margin-top:-2px}
+.trend{flex:1;height:78px;display:flex;align-items:flex-end;gap:6px;position:relative;border-bottom:1px solid var(--line);padding-top:14px}
+.trend .thr{position:absolute;left:0;right:0;bottom:95%;border-top:1px dashed rgba(16,185,129,.55)}
+.trend .thr i{position:absolute;right:0;top:-13px;font-style:normal;font-family:var(--mono);font-size:9.5px;color:var(--emerald)}
+.bar{flex:1;min-height:4px;border-radius:3px 3px 0 0;position:relative;background:linear-gradient(180deg,var(--cyan),rgba(34,211,238,.2));transition:height .45s}
+.bar.win{background:linear-gradient(180deg,var(--emerald),rgba(16,185,129,.25))}
+.bar span{position:absolute;top:-14px;left:0;right:0;text-align:center;font-family:var(--mono);font-size:9.5px;color:var(--txt-2)}
+
+/* SOTA & Memory */
+.kw{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}
+.kw span{font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:4px;background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.25);color:var(--cyan)}
+.dim{display:grid;grid-template-columns:108px 1fr 32px;gap:8px;align-items:center;margin:6px 0;font-size:11.5px}
+.dim .meter{height:5px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}
+.dim .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--emerald));transition:width .55s}
+.dim .std{grid-column:1/-1;font-size:10.5px;color:var(--txt-3);margin-top:-2px}
+.gap-box{margin-top:8px;padding:8px 10px;border-radius:7px;background:rgba(0,0,0,.3);border:1px solid var(--line);font-size:11.5px;color:var(--txt-2);line-height:1.55;white-space:pre-wrap}
+.skill-item{padding:8px 10px;border-radius:7px;margin-top:6px;background:rgba(16,185,129,.06);border:1px solid rgba(16,185,129,.25);font-size:11.5px;line-height:1.5;color:var(--txt-2)}
+.skill-item b{color:var(--emerald)}
+
+/* Right Tabs */
+.tabs{display:flex;align-items:center;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+.tab{
+  padding:5px 11px;border-radius:7px;font-size:12px;font-weight:500;color:var(--txt-2);
+  cursor:pointer;border:1px solid transparent;display:inline-flex;align-items:center;gap:6px;transition:.15s;
+}
+.tab:hover{color:var(--txt);background:rgba(255,255,255,.04)}
+.tab.active{color:var(--txt);background:rgba(34,211,238,.1);border-color:rgba(34,211,238,.3)}
+.tab .cnt{font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:99px;background:rgba(34,211,238,.18);color:var(--cyan)}
+
+.tabpanel{flex:1;overflow:auto;padding:14px;display:none;min-height:0}
+.tabpanel.active{display:flex;flex-direction:column;gap:10px}
+
+.iter-card{background:var(--bg-card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;animation:fadeUp .25s ease-out}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1}}
+.iter-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.iter-head h4{margin:0;font-family:var(--mono);font-size:12.5px;display:flex;align-items:center;gap:8px}
+.iter-score{font-family:var(--mono);font-size:16px;font-weight:700}
+.block{margin-top:8px;padding-left:10px;border-left:2px solid var(--line);font-size:12px;line-height:1.6;color:var(--txt-2)}
+.block.mut{border-color:var(--violet)}.block.ref{border-color:var(--crimson)}.block.gp{border-color:var(--amber)}.block.tot{border-color:var(--cyan)}
+.block .bt{display:block;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--txt-3);margin-bottom:2px}
+.block.mut .bt{color:var(--violet)}.block.ref .bt{color:var(--crimson)}.block.gp .bt{color:var(--amber)}.block.tot .bt{color:var(--cyan)}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.chip{font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--txt-2)}
+.chip.good{color:var(--emerald);border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.08)}
+.chip.bad{color:var(--crimson);border-color:rgba(244,63,94,.4);background:rgba(244,63,94,.08)}
+.pending{color:var(--txt-3);font-size:12px;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+
+#log{
+  flex:1;background:#030406;border:1px solid var(--line);border-radius:9px;padding:12px;overflow:auto;
+  font-family:var(--mono);font-size:11.5px;line-height:1.65;
+}
+#log div{white-space:pre-wrap;word-break:break-word}
+#log .ts{color:var(--txt-3);margin-right:8px}
+.tag{display:inline-block;min-width:68px;font-weight:700}
+.t-sys{color:var(--cyan)}.t-sota{color:var(--amber)}.t-actor{color:var(--violet)}.t-judge{color:var(--crimson)}.t-mem{color:var(--emerald)}.t-err{color:var(--crimson)}
+
+.files-grid{display:grid;grid-template-columns:230px 1fr;gap:10px;flex:1;min-height:0}
+@media(max-width:920px){.files-grid{grid-template-columns:1fr}}
+.file-list{border:1px solid var(--line);border-radius:9px;background:#07090d;overflow:auto;padding:6px}
+.file-row{padding:6px 8px;border-radius:6px;font-family:var(--mono);font-size:11px;color:var(--txt-2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-row:hover{background:rgba(255,255,255,.04);color:var(--txt)}
+.file-row.active{background:rgba(34,211,238,.12);color:var(--cyan)}
+.file-preview{border:1px solid var(--line);border-radius:9px;background:#030406;padding:12px;overflow:auto;font-family:var(--mono);font-size:11.5px;line-height:1.55;white-space:pre;color:#d1d5db;margin:0}
+
+.final-banner{
+  padding:11px 14px;border-radius:10px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.35);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.final-banner.warn{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.35)}
+.empty-state{margin:auto;text-align:center;color:var(--txt-3);line-height:1.85;padding:30px}
+
+/* Modal: Multi-Profile Custom API Manager */
+.modal-mask{
+  position:fixed;inset:0;background:rgba(0,0,0,.68);backdrop-filter:blur(8px);
+  display:none;align-items:center;justify-content:center;padding:16px;z-index:50;
+}
+.modal-mask.open{display:flex}
+.modal{
+  width:min(760px,100%);max-height:90vh;display:flex;flex-direction:column;
+  background:#0d1117;border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 28px 80px rgba(0,0,0,.85);overflow:hidden;
+}
+.modal-h{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-weight:700;font-size:13px}
+.modal-body{display:grid;grid-template-columns:250px 1fr;min-height:0;overflow:auto}
+@media(max-width:720px){.modal-body{grid-template-columns:1fr}}
+.prof-sidebar{border-right:1px solid var(--line);padding:12px;background:#080b10;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.prof-item{
+  padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+  cursor:pointer;transition:.15s;
+}
+.prof-item:hover{border-color:var(--line-hi)}
+.prof-item.active{border-color:var(--emerald);background:rgba(16,185,129,.08)}
+.prof-name{font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:4px}
+.prof-sub{font-family:var(--mono);font-size:10.5px;color:var(--txt-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.prof-form{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.preset-row{display:flex;gap:5px;flex-wrap:wrap}
+.preset{font-family:var(--mono);font-size:10.5px;padding:3px 8px;border-radius:5px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--txt-2);cursor:pointer}
+.preset:hover{border-color:var(--cyan);color:var(--cyan)}
+.field label{display:block;font-family:var(--mono);font-size:10.5px;color:var(--txt-2);margin-bottom:4px}
+.field input{
+  width:100%;padding:7px 10px;border-radius:7px;font-family:var(--mono);font-size:12px;
+  background:#05070a;border:1px solid var(--line);color:var(--txt);outline:none;
+}
+.field input:focus{border-color:var(--cyan)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-f{padding:10px 16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;background:#080b10}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <filter id="goo">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="b"/>
+    <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
+  </filter>
+</svg>
+
+<div class="shell" id="shell">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" id="brandMark">V</div>
+      <div>
+        <div class="brand-title">PROJECT <span>VENOM</span> // OPS LAB</div>
+        <div class="brand-sub">UCB1 BANDIT · TREE-OF-THOUGHTS · REFLEXION · VOYAGER MEMORY</div>
+      </div>
+    </div>
+    <div class="ops-bar">
+      <span class="pill" id="b-mode"><span class="dot"></span>CONNECTING</span>
+      <span class="pill" id="b-mem">MEM 0</span>
+      <button class="btn" id="btnCfg">⚙ API 接口管理 <kbd>⌘,</kbd></button>
+      <button class="btn" id="btnSelf">🧠 核心大脑自迭代 <kbd>⌘E</kbd></button>
+      <button class="btn pri" id="btnGo" disabled>☣ 启动进化 <kbd>⌘↵</kbd></button>
+    </div>
+  </header>
+
+  <!-- Main Split -->
+  <div class="grid">
+    <!-- Left Telemetry & Symbiote -->
+    <div class="col-l">
+      <div class="stage" id="stage">
+        <div class="stage-hud">
+          <span>CONTAINMENT // SYMBIOTE CORE</span>
+          <span id="stageState">IDLE · DRAGGABLE</span>
+        </div>
+        <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+        <div class="orb-wrap snap" id="orb" title="可自由拖拽图标；把桌面文件夹拖到图标任何形态上即可直接进化">
+          <div class="goo" id="goo"><div class="core"></div></div>
+          <div class="eyes"><div class="eye l"></div><div class="eye r"></div></div>
+        </div>
+        <div class="stage-hint" id="stageHint">拖拽图标或把<b>本地文件夹</b>丢到共生体上 <b>直接进化</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span>Host Target</span><span id="hostBadge">UNMOUNTED</span></div>
+        <div class="host-info" id="hostMeta">尚未挂载宿主。点击上方共生体图标或将文件夹拖入窗口。</div>
+        <div class="ctl-row">
+          <button class="btn" id="btnPick">📁 选择宿主文件夹 <kbd>⌘O</kbd></button>
+        </div>
+        <div class="opt-row">
+          <label><input type="checkbox" id="autoDrop" checked /> 拖入文件夹即自动进化</label>
+          <label><input type="checkbox" id="injectStd" checked /> 植入宿主标准包 (<code>.venom/</code>)</label>
+        </div>
+        <input type="file" id="fallback" webkitdirectory multiple hidden />
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span>SOTA Score &amp; Trajectory</span><span id="targetLbl">TARGET 95</span></div>
+        <div class="score-box">
+          <div class="gauge">
+            <svg width="88" height="88" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.07)" stroke-width="10" fill="none"/>
+              <circle id="ringp" cx="60" cy="60" r="52" stroke="url(#vg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition:stroke-dashoffset .7s"/>
+              <defs><linearGradient id="vg"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs>
+            </svg>
+            <div class="num"><div><span id="score">--</span><small>/ 100</small></div></div>
+          </div>
+          <div class="trend" id="trend"><div class="thr"><i>95 SOTA</i></div></div>
+        </div>
+      </div>
+
+      <div class="card" id="sotaCard" style="display:none">
+        <div class="card-h"><span>SOTA Dimensions</span><span id="sotaDomain"></span></div>
+        <div class="kw" id="kw"></div>
+        <div id="dims"></div>
+        <div class="gap-box" id="gap"></div>
+      </div>
+
+      <div class="card" id="memCard" style="display:none">
+        <div class="card-h"><span>Voyager Episodic Memory</span><span>SKILLS</span></div>
+        <div id="memBox"></div>
+      </div>
+    </div>
+
+    <!-- Right Ops Console -->
+    <div class="col-r">
+      <div class="tabs">
+        <div class="tab active" data-tab="iters">🧬 递归进化流 <span class="cnt" id="cntIters">0</span></div>
+        <div class="tab" data-tab="console">⌨️ 实时终端日志</div>
+        <div class="tab" data-tab="files">📄 进化产物 Diff <span class="cnt" id="cntFiles">0</span></div>
+      </div>
+
+      <div class="tabpanel active" id="panel-iters">
+        <div id="finalWrap" style="display:none"></div>
+        <div id="iters">
+          <div class="empty-state">
+            <div style="font-size:26px;margin-bottom:8px;color:var(--cyan)">☣</div>
+            <b>VENOM // BLACK-OPS RECURSIVE EVOLUTION LAB</b><br/>
+            将本地项目文件夹拖拽到左侧<b>液态共生体图标</b>（任意形态）上即可直接感染并启动进化，<br/>
+            或点击顶部 <b>🧠 核心大脑自迭代</b> 对 Venom 自身源码执行 UCB1 + ToT + Reflexion 进化。
+          </div>
+        </div>
+      </div>
+
+      <div class="tabpanel" id="panel-console">
+        <div id="log"></div>
+      </div>
+
+      <div class="tabpanel" id="panel-files">
+        <div class="files-grid">
+          <div class="file-list" id="fileList"><div class="empty-state" style="padding:16px">暂无进化文件</div></div>
+          <pre class="file-preview" id="filePreview">选择左侧文件查看进化后的完整源码…</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Multi-Profile Custom API Manager Modal -->
+<div class="modal-mask" id="cfgModal">
+  <div class="modal">
+    <div class="modal-h">
+      <span>⚙ 自定义 AI API 接口管理 (Multi-Profile)</span>
+      <kbd>Esc</kbd>
+    </div>
+    <div class="modal-body">
+      <div class="prof-sidebar">
+        <button class="btn pri" id="btnNewProf" type="button" style="width:100%;justify-content:center">+ 新增 AI API 接口</button>
+        <div id="profList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div class="prof-form">
+        <div class="preset-row">
+          <span class="preset" data-name="OpenAI 官方" data-url="https://api.openai.com/v1" data-model="gpt-4o">OpenAI</span>
+          <span class="preset" data-name="DeepSeek 官接口" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</span>
+          <span class="preset" data-name="OpenRouter Claude" data-url="https://openrouter.ai/api/v1" data-model="anthropic/claude-3.5-sonnet">OpenRouter</span>
+          <span class="preset" data-name="硅基流动 Qwen" data-url="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen2.5-Coder-32B-Instruct">硅基流动</span>
+          <span class="preset" data-name="本地 Ollama" data-url="http://127.0.0.1:11434/v1" data-model="qwen2.5-coder">Ollama</span>
+          <span class="preset" data-name="离线演示模式" data-url="" data-model="gpt-4o" data-clear="1">离线演示</span>
+        </div>
+        <div class="field">
+          <label>接口名称 (Profile Name)</label>
+          <input id="inProfName" type="text" placeholder="例如：我的 DeepSeek 中转站" />
+        </div>
+        <div class="field">
+          <label>API 密钥 (OPENAI_API_KEY) <span id="keyHint" style="color:var(--txt-3)"></span></label>
+          <div style="display:flex;gap:6px">
+            <input id="inKey" type="password" placeholder="sk-... (留空则使用离线演示模式)" style="flex:1" />
+            <button class="btn" id="toggleKey" type="button">👁</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>自定义接口地址 (BASE_URL · 兼容任意 OpenAI 协议网关)</label>
+          <input id="inUrl" type="text" placeholder="https://api.openai.com/v1" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>模型名称 (VENOM_MODEL)</label>
+            <input id="inModel" type="text" value="gpt-4o" />
+          </div>
+          <div class="field">
+            <label>温度 (0.0-1.2) / 超时 (30-300s)</label>
+            <div class="grid-2">
+              <input id="inTemp" type="number" min="0" max="1.2" step="0.1" value="0.8" />
+              <input id="inTimeout" type="number" min="30" max="300" step="10" value="180" />
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>最大迭代轮数 (Max_Iter 1-10)</label>
+            <input id="inIter" type="number" min="1" max="10" value="5" />
+          </div>
+          <div class="field">
+            <label>SOTA 达标分数 (Target 60-100)</label>
+            <input id="inTarget" type="number" min="60" max="100" value="95" />
+          </div>
+        </div>
+        <div id="cfgTestMsg" style="font-family:var(--mono);font-size:11.5px;min-height:18px;color:var(--txt-2)"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <div style="display:flex;gap:6px">
+        <button class="btn" id="cfgTest" type="button">🔌 实测此接口</button>
+        <button class="btn danger" id="cfgDel" type="button" style="display:none">🗑 删除</button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="cfgCancel" type="button">关闭</button>
+        <button class="btn pri" id="cfgSave" type="button">💾 保存并激活接口</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const API = '';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const SKIP_DIR = new Set(['node_modules','.git','.next','dist','build','__pycache__','venv','.venv','.idea','.vscode','target','coverage','.venom_backup','.cache']);
+const TEXT_EXT = new Set(['py','js','mjs','cjs','ts','tsx','jsx','json','html','htm','css','scss','md','txt','yml','yaml','toml','go','rs','java','c','h','cpp','hpp','sh','sql','vue','svelte','php','rb','kt','swift','ini','cfg','env.example']);
+const LIM = { files: 40, file: 80_000, total: 400_000 };
+
+let host = null;
+let evolved = [];
+let maxIterVal = 5;
+let targetVal = 95;
+let editingProfileId = null;
+
+function switchTab(name) {
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  $$('.tabpanel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+}
+$$('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+
+/* ============ 可拖拽液态共生体图标 ============ */
+const goo = $('#goo'), stage = $('#stage'), orb = $('#orb');
+for (let i = 0; i < 7; i++) {
+  const d = document.createElement('div'); d.className = 'drip';
+  d.style.cssText = `--a:${i*51}deg;--r:${36+Math.random()*18}px;--s:${.45+Math.random()*.5};--d:${5+Math.random()*5}s;animation-direction:${i%2?'reverse':'normal'}`;
+  goo.appendChild(d);
+}
+let dragging = false, moved = false, startX = 0, startY = 0, off = { x: 0, y: 0 };
+function placeOrb(x, y, snap) {
+  const r = stage.getBoundingClientRect();
+  orb.classList.toggle('snap', !!snap);
+  orb.style.left = Math.max(78, Math.min(r.width - 78, x - r.left)) + 'px';
+  orb.style.top = Math.max(78, Math.min(r.height - 78, y - r.top)) + 'px';
+}
+orb.addEventListener('pointerdown', e => {
+  dragging = true; moved = false; orb.setPointerCapture(e.pointerId);
+  const r = orb.getBoundingClientRect();
+  off = { x: e.clientX - (r.left + 78), y: e.clientY - (r.top + 78) };
+  orb.classList.remove('snap'); startX = e.clientX; startY = e.clientY;
+});
+orb.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) > 4) moved = true;
+  placeOrb(e.clientX - off.x, e.clientY - off.y, false);
+});
+orb.addEventListener('pointerup', () => { dragging = false; if (!moved) pickFolder(); });
+
+/* ============ 文件夹读取与拖拽直接进化 ============ */
+function extOf(p){ const m = /\.([A-Za-z0-9]+)$/.exec(p); return m ? m[1].toLowerCase() : ''; }
+async function collectFromHandle(dir, prefix, out) {
+  const entries = [];
+  for await (const [name, h] of dir.entries()) entries.push([name, h]);
+  entries.sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [name, h] of entries) {
+    if (h.kind === 'directory') { if (!SKIP_DIR.has(name) && !name.startsWith('.')) await collectFromHandle(h, prefix + name + '/', out); }
+    else out.push({ path: prefix + name, getFile: () => h.getFile() });
+  }
+}
+async function collectFromEntry(entry, prefix, out) {
+  if (entry.isFile) { out.push({ path: prefix + entry.name, getFile: () => new Promise((res, rej) => entry.file(res, rej)) }); return; }
+  if (SKIP_DIR.has(entry.name) && prefix) return;
+  const reader = entry.createReader(); let all = [];
+  for (;;) { const batch = await new Promise((res, rej) => reader.readEntries(res, rej)); if (!batch.length) break; all = all.concat(batch); }
+  all.sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of all) {
+    if (e.isDirectory && (SKIP_DIR.has(e.name) || e.name.startsWith('.'))) continue;
+    await collectFromEntry(e, e.isDirectory ? prefix + e.name + '/' : prefix, out);
+  }
+}
+async function materialize(list, name, dirHandle, autoStart = false) {
+  list = list.filter(f => TEXT_EXT.has(extOf(f.path)) || /(^|\/)(Dockerfile|Makefile|README)$/.test(f.path));
+  list.sort((a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path));
+  const files = []; let total = 0, skipped = 0;
+  for (const f of list) {
+    if (files.length >= LIM.files) { skipped++; continue; }
+    const file = await f.getFile();
+    if (file.size > LIM.file || total + file.size > LIM.total) { skipped++; continue; }
+    const content = await file.text();
+    if (content.includes('\u0000')) { skipped++; continue; }
+    files.push({ path: f.path, content }); total += file.size;
+  }
+  host = { name, dirHandle, isSelf: false, files, skipped, total };
+  renderHost();
+  if (autoStart && files.length > 0 && $('#autoDrop').checked) {
+    await runEvolution();
+  }
+}
+function renderHost() {
+  const modeTxt = host.isSelf ? '核心大脑自写回 (.venom_backup/)' : (host.dirHandle ? '原地写回 (File System Access)' : '浏览器下载');
+  $('#hostBadge').textContent = host.isSelf ? 'CORE SELF' : 'MOUNTED';
+  $('#hostMeta').innerHTML = `宿主: <b>${esc(host.name)}</b> · ${host.files.length} 文件 · ${(host.total/1024).toFixed(1)} KB` +
+    (host.skipped ? ` (跳过 ${host.skipped})` : '') + `<br>写回方式: <b>${modeTxt}</b>`;
+  $('#btnGo').disabled = host.files.length === 0;
+  $('#stageHint').innerHTML = `宿主 <b>${esc(host.name)}</b> 已附着 — 可继续拖入新宿主或点击 ☣ 启动进化`;
+}
+
+async function pickFolder() {
+  if (window.showDirectoryPicker) {
+    try { const h = await showDirectoryPicker({ mode: 'readwrite' }); const out = []; await collectFromHandle(h, '', out); await materialize(out, h.name, h, false); }
+    catch (e) { if (e.name !== 'AbortError') log('sys', '选择失败: ' + e.message, 't-err'); }
+  } else $('#fallback').click();
+}
+async function loadSelfHost() {
+  try {
+    const r = await (await fetch(API + '/api/self-host')).json();
+    const total = (r.files || []).reduce((s, f) => s + f.content.length, 0);
+    host = { name: r.name || 'venom-core-brain', dirHandle: null, isSelf: true, files: r.files || [], skipped: 0, total };
+    renderHost();
+    log('sys', `已挂载核心大脑源码 (${host.files.length} 文件)，点击「启动进化」即可自我迭代。`);
+  } catch (e) { log('sys', '加载核心大脑失败: ' + e.message, 't-err'); }
+}
+
+$('#btnPick').onclick = pickFolder;
+$('#btnSelf').onclick = loadSelfHost;
+$('#fallback').onchange = async e => {
+  const fl = [...e.target.files]; if (!fl.length) return;
+  const name = fl[0].webkitRelativePath.split('/')[0];
+  const out = fl.map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), getFile: async () => f }))
+    .filter(f => !f.path.split('/').some(s => SKIP_DIR.has(s) || s.startsWith('.')));
+  await materialize(out, name, null, false);
+};
+
+['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e => {
+  e.preventDefault(); $('#shell').classList.add('drag-over'); orb.classList.add('hot');
+  $('#stageState').textContent = 'TARGET LOCKED · DROP TO EVOLVE';
+  placeOrb(e.clientX, e.clientY, true);
+}));
+window.addEventListener('dragleave', e => {
+  if (e.relatedTarget) return;
+  $('#shell').classList.remove('drag-over'); orb.classList.remove('hot');
+  $('#stageState').textContent = 'IDLE · DRAGGABLE';
+  orb.style.left = '50%'; orb.style.top = '50%';
+});
+window.addEventListener('drop', async e => {
+  e.preventDefault(); $('#shell').classList.remove('drag-over'); orb.classList.remove('hot');
+  $('#stageState').textContent = 'IDLE · DRAGGABLE';
+  orb.style.left = '50%'; orb.style.top = '50%';
+  const item = [...(e.dataTransfer.items || [])].find(i => i.kind === 'file'); if (!item) return;
+  const hp = item.getAsFileSystemHandle ? item.getAsFileSystemHandle() : null;
+  const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+  try {
+    const out = [];
+    if (hp) {
+      const h = await hp;
+      if (h && h.kind === 'directory') {
+        try { await h.requestPermission({ mode: 'readwrite' }); } catch {}
+        await collectFromHandle(h, '', out); await materialize(out, h.name, h, true); return;
+      }
+    }
+    if (entry && entry.isDirectory) { await collectFromEntry(entry, '', out); await materialize(out, entry.name, null, true); }
+    else log('sys', '请拖入文件夹而不是单个文件。', 't-err');
+  } catch (err) { log('sys', '读取宿主失败: ' + err.message, 't-err'); }
+});
+
+/* ============ 日志 & 仪表盘 ============ */
+const logEl = $('#log');
+function log(tag, msg, cls) {
+  const labels = { sys:'[SYSTEM]', sota:'[SOTA]', actor:'[ACTOR]', judge:'[JUDGE]', mem:'[MEMORY]' };
+  const d = document.createElement('div');
+  const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  d.innerHTML = `<span class="ts">${ts}</span><span class="tag ${cls || 't-' + tag}">${labels[tag] || tag}</span> ${esc(msg)}`;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function setScore(v) {
+  $('#score').textContent = v == null ? '--' : Math.round(v);
+  $('#ringp').style.strokeDashoffset = 326.7 * (1 - (v || 0) / 100);
+}
+const scoreColor = s => s >= targetVal ? 'var(--emerald)' : s >= 80 ? 'var(--amber)' : 'var(--crimson)';
+
+/* ============ SSE 事件处理 ============ */
+let bars = {};
+function resetRun() {
+  $('#iters').innerHTML = ''; $('#cntIters').textContent = '0'; $('#cntFiles').textContent = '0';
+  $('#trend').innerHTML = `<div class="thr" style="bottom:${targetVal}%"><i>${targetVal} SOTA</i></div>`;
+  bars = {}; setScore(null); logEl.innerHTML = '';
+  $('#finalWrap').style.display = 'none'; $('#finalWrap').innerHTML = '';
+  $('#sotaCard').style.display = 'none'; $('#memCard').style.display = 'none';
+  $('#memBox').innerHTML = ''; evolved = [];
+  $('#fileList').innerHTML = '<div class="empty-state" style="padding:16px">等待进化产物…</div>';
+  $('#filePreview').textContent = '选择左侧文件查看进化后的完整源码…';
+}
+
+function renderFilesTab() {
+  const changed = evolved.filter(f => f.changed);
+  $('#cntFiles').textContent = String(changed.length);
+  if (!changed.length) return;
+  $('#fileList').innerHTML = changed.map((f, i) =>
+    `<div class="file-row ${i === 0 ? 'active' : ''}" data-idx="${i}">${f.is_new ? '+ ' : '✎ '}${esc(f.path)}${f.diff ? ` (+${f.diff.added}/-${f.diff.removed})` : ''}</div>`
+  ).join('');
+  $('#filePreview').textContent = changed[0].content;
+  $$('#fileList .file-row').forEach(el => {
+    el.onclick = () => {
+      $$('#fileList .file-row').forEach(x => x.classList.remove('active'));
+      el.classList.add('active');
+      $('#filePreview').textContent = changed[Number(el.dataset.idx)].content;
+    };
+  });
+}
+
+async function onEvent(ev) {
+  switch (ev.type) {
+    case 'mode':
+      $('#b-mode').innerHTML = `<span class="dot"></span>${ev.mode === 'llm' ? esc(ev.model) : 'DEMO MODE'}`;
+      $('#b-mode').className = 'pill ' + (ev.mode === 'llm' ? 'ok' : 'warn');
+      break;
+    case 'log': log(ev.tag || 'sys', ev.msg); break;
+    case 'scan': log('sys', `扫描完成: ${ev.file_count} 文件, ${(ev.bytes/1024).toFixed(1)} KB`); break;
+    case 'memory_recall':
+      $('#memCard').style.display = '';
+      if (!ev.skills.length) {
+        log('mem', '记忆库暂无相似技能（首次感染此类宿主）。');
+        $('#memBox').innerHTML = '<div style="font-size:11.5px;color:var(--txt-3)">暂无可复用技能 — 高分进化后将自动蒸馏。</div>';
+      } else {
+        log('mem', `召回 ${ev.skills.length} 条 Voyager 高分技能，注入 Actor。`);
+        $('#memBox').innerHTML = ev.skills.map(s => `<div class="skill-item"><b>${esc(s.title)}</b> (${s.score}分 · 相似度 ${s.similarity})<br>${esc(s.strategy)}</div>`).join('');
+      }
+      break;
+    case 'sota':
+      $('#sotaCard').style.display = '';
+      $('#sotaDomain').textContent = ev.domain || '';
+      $('#kw').innerHTML = (ev.keywords || []).map(k => `<span>${esc(k)}</span>`).join('');
+      $('#dims').innerHTML = (ev.dimensions || []).map((d, i) =>
+        `<div class="dim" data-dim="${esc(d.name)}"><span>${esc(d.name)} <span style="color:var(--txt-3)">×${d.weight}</span></span><div class="meter"><i id="dm${i}"></i></div><span id="dv${i}" style="color:var(--txt-3);text-align:right">—</span><div class="std">${esc(d.standard)}</div></div>`
+      ).join('');
+      $('#gap').textContent = ev.gap_analysis || '';
+      log('sota', `领域锚定: ${ev.domain}; 构建 ${ev.dimensions.length} 个 SOTA 维度。`);
+      break;
+    case 'iter_start': {
+      $('#cntIters').textContent = String(ev.iter);
+      log('actor', `═══ 第 ${ev.iter}/${ev.max_iter} 轮进化开始 ═══`);
+      const el = document.createElement('div'); el.className = 'iter-card';
+      el.innerHTML = `<div class="iter-head"><h4><span>🧬 ITERATION ${ev.iter}</span>${ev.paradigm_shift ? '<span class="chip" style="color:var(--amber);border-color:rgba(245,158,11,.4)">⚡ 范式跃迁</span>' : ''}</h4><span class="iter-score" id="is${ev.iter}">…</span></div>
+        <div class="block mut" id="im${ev.iter}"><span class="bt">UCB1 + ToT · 跨界变异</span><span class="pending">正在推演候选架构假设…</span></div>`;
+      $('#iters').prepend(el);
+      const b = document.createElement('div'); b.className = 'bar'; b.style.height = '4%'; b.innerHTML = '<span>…</span>'; $('#trend').appendChild(b); bars[ev.iter] = b;
+      break;
+    }
+    case 'actor': {
+      const x = ev.inspiration || {};
+      const hyps = (ev.hypotheses || []).map(h => `• ${esc(h)}`).join('<br>');
+      $('#im' + ev.iter).innerHTML = `
+        ${hyps ? `<div class="block tot" style="margin-top:0;margin-bottom:8px"><span class="bt">Tree-of-Thoughts 推演</span>${hyps}</div>` : ''}
+        <span class="bt">UCB1 跨界变异</span>
+        <b>${esc(x.source_domain)}</b> → ${esc(x.concept)}<br>${esc(x.application)}<br>
+        <span style="color:var(--txt-3)">选定方案:</span> ${esc(ev.plan)}
+        <div class="chips">${(ev.changed || []).map(p => `<span class="chip">✎ ${esc(p)}</span>`).join('') || '<span class="chip">无文件变更</span>'}</div>
+        <div class="pending" id="ip${ev.iter}" style="margin-top:8px">⚖ Judge 正在沙箱验证并打分…</div>`;
+      log('actor', `UCB1 策略: ${x.source_domain} · ${x.concept}`);
+      break;
+    }
+    case 'eval': {
+      const s = ev.score; setScore(s);
+      $('#is' + ev.iter).textContent = `${s}/100`; $('#is' + ev.iter).style.color = scoreColor(s);
+      const b = bars[ev.iter]; b.style.height = Math.max(4, s) + '%'; b.firstChild.textContent = s; if (s >= targetVal) b.classList.add('win');
+      const dsc = ev.dimension_scores || {};
+      $$('.dim').forEach((row, i) => {
+        const v = dsc[row.dataset.dim];
+        if (v != null) { $('#dm' + i).style.width = v + '%'; $('#dv' + i).textContent = v; }
+      });
+      const st = ev.static || {};
+      $('#ip' + ev.iter).outerHTML = `
+        <div class="block"><span class="bt">沙箱静态检查</span><div class="chips">${st.ok ? '<span class="chip good">✔ 全部通过</span>' : (st.issues || []).map(i => `<span class="chip bad">✘ ${esc(i)}</span>`).join('')}<span class="chip">${esc((st.checks || []).join(' · '))}</span></div></div>
+        <div class="block gp"><span class="bt">SOTA 差距</span>${(ev.gaps || []).map(g => '• ' + esc(g)).join('<br>') || '无'}</div>
+        <div class="block ref"><span class="bt">Reflection · 反思日志</span>${esc(ev.reflection)}</div>`;
+      log('judge', `得分 ${s}/100 — ${s >= targetVal ? '✔ 超越 SOTA' : '继续迭代'}`);
+      break;
+    }
+    case 'file': evolved.push(ev); renderFilesTab(); break;
+    case 'skill':
+      $('#memCard').style.display = '';
+      $('#memBox').insertAdjacentHTML('beforeend', `<div class="skill-item"><b>🧠 新技能蒸馏: ${esc(ev.skill.title)}</b><br>${esc(ev.skill.strategy)}</div>`);
+      $('#b-mem').textContent = `MEM ${ev.total}`;
+      log('mem', `Voyager 蒸馏完成 → 「${ev.skill.title}」已固化 (共 ${ev.total} 条)`);
+      break;
+    case 'done': await finish(ev); break;
+    case 'error':
+      log('sys', '错误: ' + ev.message, 't-err');
+      orb.classList.remove('infecting'); stage.classList.remove('infecting-on');
+      $('#stageState').textContent = 'ERROR'; $('#btnGo').disabled = false;
+      break;
+  }
+}
+
+async function finish(ev) {
+  orb.classList.remove('infecting'); stage.classList.remove('infecting-on'); orb.classList.add('done');
+  $('#stageState').textContent = ev.surpassed ? 'SOTA SURPASSED' : 'COMPLETE';
+  $('#btnGo').disabled = false;
+  const changed = evolved.filter(f => f.changed);
+  const fw = $('#finalWrap'); fw.style.display = '';
+  fw.innerHTML = `<div class="final-banner ${ev.surpassed ? '' : 'warn'}">
+    <div>
+      <b>${ev.surpassed ? '🏆 已超越 SOTA 标准' : '⚠ 输出历史最佳版本'}</b> · 最终得分 <b>${ev.final_score}</b> (第 ${ev.best_iter}/${ev.iterations} 轮) · 变更 <b>${changed.length}</b> 个文件
+      <div id="wbmsg" style="font-size:11.5px;color:var(--txt-2);margin-top:2px"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap" id="wbBtns"></div>
+  </div>`;
+  if (!changed.length) return;
+  const btns = $('#wbBtns');
+  if (host.isSelf) {
+    const b = document.createElement('button'); b.className = 'btn pri'; b.textContent = '🧠 写回核心大脑';
+    b.onclick = () => writeBackSelf(changed); btns.appendChild(b);
+  } else if (host.dirHandle) {
+    const b = document.createElement('button'); b.className = 'btn pri'; b.textContent = '☣ 覆盖写入宿主';
+    b.onclick = () => writeBackHost(changed); btns.appendChild(b);
+    await writeBackHost(changed);
+  }
+  const dl = document.createElement('button'); dl.className = 'btn'; dl.textContent = '⬇ 下载产物';
+  dl.onclick = () => changed.forEach((f, i) => setTimeout(() => downloadFile(f), i * 220));
+  btns.appendChild(dl);
+}
+
+function downloadFile(f) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([f.content], { type: 'text/plain' }));
+  a.download = f.path.replace(/\//g, '__'); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function dirFor(root, parts, create) { let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, { create }); return d; }
+async function writeFile(root, path, content) { const parts = path.split('/'); const name = parts.pop(); const d = await dirFor(root, parts, true); const fh = await d.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(content); await w.close(); }
+
+async function writeBackHost(changed) {
+  const msg = $('#wbmsg');
+  try {
+    if ((await host.dirHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+      if ((await host.dirHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('未授予写权限');
+    }
+    for (const f of changed) {
+      const orig = host.files.find(x => x.path === f.path);
+      if (orig) await writeFile(host.dirHandle, '.venom_backup/' + f.path, orig.content);
+      await writeFile(host.dirHandle, f.path, f.content);
+    }
+    msg.textContent = `✔ 已原地写入 ${changed.length} 个文件到「${host.name}」（原文件备份于 .venom_backup/）`;
+    log('sys', msg.textContent);
+  } catch (e) {
+    msg.textContent = '写回失败: ' + e.message + '（可点击下载产物）';
+    log('sys', msg.textContent, 't-err');
+  }
+}
+
+async function writeBackSelf(changed) {
+  const msg = $('#wbmsg');
+  try {
+    const res = await fetch(API + '/api/self-writeback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: changed.map(f => ({ path: f.path, content: f.content })) }),
+    });
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || '写回失败');
+    msg.textContent = `✔ 核心大脑已自我更新 ${d.written.length} 个文件（原文件备份于 .venom_backup/）`;
+    log('sys', msg.textContent);
+  } catch (e) {
+    msg.textContent = '核心大脑写回失败: ' + e.message;
+    log('sys', msg.textContent, 't-err');
+  }
+}
+
+/* ============ 发起进化 ============ */
+async function runEvolution() {
+  if (!host || !host.files.length) return;
+  resetRun(); switchTab('iters');
+  $('#btnGo').disabled = true; orb.classList.remove('done'); orb.classList.add('infecting'); stage.classList.add('infecting-on');
+  $('#stageState').textContent = 'EVOLVING · ACTIVE';
+  log('sys', `☣ Venom 已附着于「${host.name}」，启动 UCB1 + ToT + Reflexion 进化…`);
+  try {
+    const res = await fetch(API + '/api/evolve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: host.name, files: host.files, max_iter: maxIterVal, inject_standard: $('#injectStd').checked,
+      }),
+    });
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const line = chunk.split('\n').find(l => l.startsWith('data:')); if (!line) continue;
+        try { await onEvent(JSON.parse(line.slice(5).trim())); } catch (e) { console.error(e); }
+      }
+    }
+  } catch (e) { onEvent({ type: 'error', message: e.message }); }
+}
+$('#btnGo').onclick = runEvolution;
+
+/* ============ 多接口自定义 API 管理 ============ */
+let profilesCache = [];
+function fillProfileForm(p) {
+  editingProfileId = p ? p.id : null;
+  $('#inProfName').value = p ? p.name : '';
+  $('#inKey').value = p && p.has_api_key ? '***' : '';
+  $('#keyHint').textContent = p && p.has_api_key ? `(已保存: ${p.api_key_masked})` : '(未配置)';
+  $('#inUrl').value = p ? (p.base_url || '') : 'https://api.openai.com/v1';
+  $('#inModel').value = p ? (p.model || 'gpt-4o') : 'gpt-4o';
+  $('#inTemp').value = p ? (p.temperature ?? 0.8) : 0.8;
+  $('#inTimeout').value = p ? (p.timeout ?? 180) : 180;
+  $('#cfgDel').style.display = (p && p.id !== 'default') ? '' : 'none';
+  $('#cfgTestMsg').textContent = '';
+}
+function renderProfilesList() {
+  $('#profList').innerHTML = profilesCache.map(p => `
+    <div class="prof-item ${p.active ? 'active' : ''}" data-pid="${esc(p.id)}">
+      <div class="prof-name"><span>${esc(p.name)}</span>${p.active ? '<span class="chip good">使用中</span>' : ''}</div>
+      <div class="prof-sub">${esc(p.model)} · ${p.has_api_key ? esc(p.api_key_masked) : '离线'}</div>
+    </div>
+  `).join('');
+  $$('.prof-item').forEach(el => {
+    el.onclick = () => {
+      const p = profilesCache.find(x => x.id === el.dataset.pid);
+      if (p) fillProfileForm(p);
+    };
+  });
+}
+async function openCfg() {
+  try {
+    const [cfgRes, profRes] = await Promise.all([
+      fetch(API + '/api/config').then(r => r.json()),
+      fetch(API + '/api/profiles').then(r => r.json()),
+    ]);
+    $('#inIter').value = cfgRes.max_iter || 5;
+    $('#inTarget').value = cfgRes.target || 95;
+    profilesCache = profRes.profiles || [];
+    renderProfilesList();
+    const act = profilesCache.find(x => x.active) || profilesCache[0];
+    fillProfileForm(act || null);
+  } catch (e) {
+    $('#cfgTestMsg').textContent = '加载接口失败: ' + e.message;
+  }
+  $('#cfgModal').classList.add('open');
+}
+function closeCfg() { $('#cfgModal').classList.remove('open'); }
+
+$('#btnCfg').onclick = openCfg;
+$('#cfgCancel').onclick = closeCfg;
+$('#toggleKey').onclick = () => { $('#inKey').type = $('#inKey').type === 'password' ? 'text' : 'password'; };
+$('#btnNewProf').onclick = () => {
+  fillProfileForm(null);
+  $('#inProfName').value = '新增自定义接口 #' + (profilesCache.length + 1);
+  $('#inProfName').focus();
+};
+$$('.preset').forEach(p => p.onclick = () => {
+  if (p.dataset.name) $('#inProfName').value = p.dataset.name;
+  if (p.dataset.clear) $('#inKey').value = '';
+  $('#inUrl').value = p.dataset.url || '';
+  $('#inModel').value = p.dataset.model || 'gpt-4o';
+});
+$('#cfgTest').onclick = async () => {
+  const msg = $('#cfgTestMsg');
+  msg.style.color = 'var(--txt-2)'; msg.textContent = '正在由服务端实测该 API 接口连通性…';
+  try {
+    const res = await (await fetch(API + '/api/config/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profile_id: $('#inKey').value === '***' ? editingProfileId : null,
+        api_key: $('#inKey').value, base_url: $('#inUrl').value, model: $('#inModel').value,
+      }),
+    })).json();
+    if (res.ok) { msg.style.color = 'var(--emerald)'; msg.textContent = `✔ 接口正常！模型 ${res.model} · 延迟 ${res.latency_ms} ms`; }
+    else { msg.style.color = 'var(--crimson)'; msg.textContent = `✘ 测试失败: ${res.error || '未知错误'}`; }
+  } catch (e) { msg.style.color = 'var(--crimson)'; msg.textContent = '✘ 请求异常: ' + e.message; }
+};
+$('#cfgSave').onclick = async () => {
+  try {
+    await fetch(API + '/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ max_iter: Number($('#inIter').value) || 5, target: Number($('#inTarget').value) || 95, save_env: true }),
+    });
+    const r = await (await fetch(API + '/api/profiles', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: editingProfileId,
+        name: $('#inProfName').value,
+        api_key: $('#inKey').value,
+        base_url: $('#inUrl').value,
+        model: $('#inModel').value,
+        temperature: Number($('#inTemp').value),
+        timeout: Number($('#inTimeout').value) || 180,
+        activate: true,
+      }),
+    })).json();
+    profilesCache = r.profiles || [];
+    renderProfilesList();
+    await boot();
+    $('#cfgTestMsg').style.color = 'var(--emerald)';
+    $('#cfgTestMsg').textContent = '✔ 接口已保存并激活！';
+  } catch (e) { alert('保存失败: ' + e.message); }
+};
+$('#cfgDel').onclick = async () => {
+  if (!editingProfileId || editingProfileId === 'default') return;
+  const r = await (await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' })).json();
+  if (r.ok) {
+    profilesCache = r.profiles || [];
+    renderProfilesList();
+    fillProfileForm(profilesCache.find(x => x.active) || profilesCache[0] || null);
+    await boot();
+  }
+};
+
+document.addEventListener('keydown', e => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === 'Escape' && $('#cfgModal').classList.contains('open')) { closeCfg(); return; }
+  if (mod && e.key === ',') { e.preventDefault(); openCfg(); }
+  else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); pickFolder(); }
+  else if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); loadSelfHost(); }
+  else if (mod && e.key === 'Enter') { e.preventDefault(); runEvolution(); }
+});
+
+/* ============ 启动 ============ */
+async function boot() {
+  try {
+    const h = await (await fetch(API + '/api/health')).json();
+    maxIterVal = h.max_iter || 5; targetVal = h.target || 95;
+    $('#targetLbl').textContent = `TARGET ${targetVal}`;
+    $('#b-mode').innerHTML = `<span class="dot"></span>${h.mode === 'llm' ? esc(h.model) : 'DEMO MODE'}`;
+    $('#b-mode').className = 'pill ' + (h.mode === 'llm' ? 'ok' : 'warn');
+    $('#b-mem').textContent = `MEM ${h.memory_count}`;
+  } catch {
+    $('#b-mode').innerHTML = '<span class="dot"></span>OFFLINE (请运行 start_venom.bat)';
+    $('#b-mode').className = 'pill warn';
+  }
+}
+boot();
+})();
+</script>
+</body>
+</html>
