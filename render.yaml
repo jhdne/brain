@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: project-venom-brain
+    runtime: docker
+    plan: free
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: BASE_URL
+        value: https://api.openai.com/v1
+      - key: VENOM_MODEL
+        value: gpt-4o

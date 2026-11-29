@@ -1,0 +1,17 @@
+# Dependencies & build
+node_modules/
+.next/
+out/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Secrets & runtime data
+.env
+.env.local
+venom/.env
+venom/venom_data/
+venom_data/
+.venom_backup/
+*.log
