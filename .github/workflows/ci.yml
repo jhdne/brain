@@ -1,0 +1,38 @@
+name: VENOM CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify-python-brain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile & Test Zero-Dependency Brain
+        run: |
+          python -m py_compile venom/venom_brain.py
+          python - << 'EOF'
+          import sys
+          sys.path.insert(0, "venom")
+          import venom_brain as vb
+          res = vb.sandbox_check({"a.py": "x=1\n"}, {"a.py": "x=2\n"})
+          assert res["ok"], res
+          print("Python brain CI check passed!")
+          EOF
+
+  verify-nextjs-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run build
