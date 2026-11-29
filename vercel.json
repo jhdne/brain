@@ -1,8 +1,3 @@
 {
-  "framework": "nextjs",
-  "functions": {
-    "src/app/api/evolve/route.ts": {
-      "maxDuration": 300
-    }
-  }
+  "framework": "nextjs"
 }
