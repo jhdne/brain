@@ -478,13 +478,19 @@ kbd{
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>最大迭代轮数 (Max_Iter 1-10)</label>
-            <input id="inIter" type="number" min="1" max="10" value="5" />
+            <label>每次调用间隔秒数 (0-30s 防限流)</label>
+            <input id="inInterval" type="number" min="0" max="30" step="0.5" value="3" />
           </div>
           <div class="field">
-            <label>SOTA 达标分数 (Target 60-100)</label>
-            <input id="inTarget" type="number" min="60" max="100" value="95" />
+            <label>最大迭代 (1-10) / 目标分 (60-100)</label>
+            <div class="grid-2">
+              <input id="inIter" type="number" min="1" max="10" value="5" />
+              <input id="inTarget" type="number" min="60" max="100" value="95" />
+            </div>
           </div>
+        </div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--txt-3)">
+          💡 在左侧勾选多个接口即可组成「轮询调用组合」：第1次用接口A，第2次用接口B，遇错自动切换下一个。
         </div>
         <div id="cfgTestMsg" style="font-family:var(--mono);font-size:11.5px;min-height:18px;color:var(--txt-2)"></div>
       </div>
@@ -861,12 +867,38 @@ async function writeBackSelf(changed) {
   }
 }
 
-/* ============ 发起进化（支持配置强一致 + 断点自动续跑 + 手动停止） ============ */
-let activeApiConfig = null;
-try { activeApiConfig = JSON.parse(localStorage.getItem('venom_active_api_v1') || 'null'); } catch {}
-function saveActiveCache(cfg) {
-  activeApiConfig = cfg;
-  try { localStorage.setItem('venom_active_api_v1', JSON.stringify(cfg)); } catch {}
+/* ============ 发起进化（强一致配置 + 轮询组合 + 永不中断自动续跑） ============ */
+const LS_PROFILES = 'venom_profiles_v3';
+const LS_ACTIVE_ID = 'venom_active_id_v3';
+const LS_POOL_IDS = 'venom_pool_ids_v3';
+const LS_INTERVAL = 'venom_interval_v3';
+
+function loadLS(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+let profilesCache = loadLS(LS_PROFILES, []);
+let activeId = loadLS(LS_ACTIVE_ID, '');
+let poolIds = loadLS(LS_POOL_IDS, []);
+let callIntervalSec = Number(loadLS(LS_INTERVAL, 3));
+
+function getActiveProfile() {
+  return profilesCache.find(x => x.id === activeId) || profilesCache.find(x => x.active) || profilesCache[0] || null;
+}
+function getPoolProfiles() {
+  return poolIds.map(id => profilesCache.find(x => x.id === id)).filter(Boolean);
+}
+function updateTopStatus() {
+  const pool = getPoolProfiles();
+  const act = getActiveProfile();
+  if (pool.length >= 2) {
+    const label = `轮询(${pool.length}): ${pool.slice(0, 2).map(p => p.model).join(' → ')}`;
+    $('#b-mode').innerHTML = `<span class="dot"></span>${esc(label)}`;
+    $('#b-mode').className = 'pill ok';
+  } else if (act) {
+    const hasKey = Boolean(act.has_api_key || (act.api_key && act.api_key !== '***'));
+    $('#b-mode').innerHTML = `<span class="dot"></span>${hasKey ? esc(act.model) : 'DEMO MODE'}`;
+    $('#b-mode').className = 'pill ' + (hasKey ? 'ok' : 'warn');
+  }
 }
 
 let currentAbort = null;
@@ -891,21 +923,36 @@ async function runEvolution() {
   orb.classList.remove('done'); orb.classList.add('infecting'); stage.classList.add('infecting-on');
   $('#stageState').textContent = 'EVOLVING · ACTIVE';
 
-  const usedModel = activeApiConfig?.model || '默认模型';
-  log('sys', `☣ Venom 已附着于「${host.name}」（使用模型: ${usedModel}），启动 UCB1 + ToT + Reflexion 进化…`);
+  const act = getActiveProfile();
+  const pool = getPoolProfiles();
+  const apiConfigPayload = act ? {
+    profile_id: act.id, name: act.name, protocol: act.protocol || 'auto',
+    base_url: act.base_url, api_key: act.api_key || '***', model: act.model,
+    temperature: act.temperature ?? 0.8, timeout: act.timeout ?? 180,
+  } : undefined;
+  const apiPoolPayload = pool.length ? pool.map(p => ({
+    profile_id: p.id, name: p.name, protocol: p.protocol || 'auto',
+    base_url: p.base_url, api_key: p.api_key || '***', model: p.model,
+    temperature: p.temperature ?? 0.8, timeout: p.timeout ?? 180,
+  })) : undefined;
+
+  const desc = pool.length >= 2 ? `组合轮询(${pool.map(x => x.model).join(' → ')})` : (act?.model || '默认模型');
+  log('sys', `☣ Venom 已附着于「${host.name}」| 接口: ${desc} | 间隔: ${callIntervalSec}s`);
 
   let completedIters = 0;
   let workingFiles = host.files.map(f => ({ ...f }));
   let finished = false;
+  let fatalError = false;
 
-  for (let resumeTry = 0; resumeTry <= 3 && !finished && !userAborted; resumeTry++) {
+  for (let resumeTry = 0; resumeTry <= 6 && !finished && !userAborted && !fatalError; resumeTry++) {
     const remainIter = Math.max(1, maxIterVal - completedIters);
     if (resumeTry > 0) {
-      log('sys', `🔄 检测到网络波动，2 秒后自动断点续跑（第 ${resumeTry}/3 次重连，剩余 ${remainIter} 轮）…`, 't-sota');
-      await new Promise(r => setTimeout(r, 2000));
+      log('sys', `🔄 自动恢复续跑（第 ${resumeTry}/6 次，无需人工干预，剩余 ${remainIter} 轮）…`, 't-sota');
+      await new Promise(r => setTimeout(r, 6000));
       if (userAborted) break;
     }
     currentAbort = new AbortController();
+    let gotRecoverableErr = false;
     try {
       const res = await fetch(API + '/api/evolve', {
         method: 'POST',
@@ -916,7 +963,9 @@ async function runEvolution() {
           files: workingFiles,
           max_iter: remainIter,
           inject_standard: $('#injectStd').checked,
-          api_config: activeApiConfig || undefined,
+          api_config: apiConfigPayload,
+          api_pool: apiPoolPayload,
+          call_interval: callIntervalSec,
         }),
       });
       if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
@@ -939,19 +988,29 @@ async function runEvolution() {
               if (idx >= 0) workingFiles[idx].content = ev.content;
               else workingFiles.push({ path: ev.path, content: ev.content });
             }
-            if (ev.type === 'done') finished = true;
-            if (ev.type === 'error') finished = true;
-            await onEvent(ev);
+            if (ev.type === 'done') { finished = true; await onEvent(ev); }
+            else if (ev.type === 'error') {
+              const m = String(ev.message || '');
+              if (m.includes('未配置 API')) { fatalError = true; await onEvent(ev); }
+              else {
+                gotRecoverableErr = true;
+                log('sys', `⚠ 遇到接口/网络波动 (${m.slice(0, 120)})，准备自动重试续跑…`, 't-sota');
+              }
+            } else {
+              await onEvent(ev);
+            }
           } catch (e) { console.error(e); }
         }
       }
-      if (finished) break;
+      if (finished || fatalError) break;
+      if (!gotRecoverableErr && completedIters >= maxIterVal) break;
     } catch (e) {
       if (userAborted || e.name === 'AbortError') break;
-      if (resumeTry >= 3) {
-        onEvent({ type: 'error', message: `网络异常且自动重连 3 次未果: ${e.message}` });
-      }
+      log('sys', `⚠ 连接中断 (${e.message})，将自动重连续跑…`, 't-sota');
     }
+  }
+  if (!finished && !userAborted && !fatalError) {
+    onEvent({ type: 'error', message: '多次自动重连后仍未完成，请检查接口配额或网络状态。' });
   }
   $('#btnStop').style.display = 'none';
   $('#btnGo').disabled = false;
@@ -959,14 +1018,13 @@ async function runEvolution() {
 }
 $('#btnGo').onclick = runEvolution;
 
-/* ============ 多接口自定义 API 管理（无卡顿 + 实时同步） ============ */
-let profilesCache = [];
+/* ============ 多接口自定义 API 管理（轮询组合 + 间隔控制 + 强一致） ============ */
 function fillProfileForm(p) {
   editingProfileId = p ? p.id : null;
   $('#inProfName').value = p ? p.name : '';
   $('#inProto').value = p ? (p.protocol || 'auto') : 'auto';
-  $('#inKey').value = p && p.has_api_key ? '***' : '';
-  $('#keyHint').textContent = p && p.has_api_key ? `(已保存: ${p.api_key_masked})` : '(未配置)';
+  $('#inKey').value = p && (p.has_api_key || (p.api_key && p.api_key !== '***')) ? '***' : '';
+  $('#keyHint').textContent = p && p.api_key_masked ? `(已保存: ${p.api_key_masked})` : (p?.api_key ? '(已配置)' : '(未配置)');
   $('#inUrl').value = p ? (p.base_url || '') : 'https://api.openai.com/v1';
   $('#inModel').value = p ? (p.model || 'gpt-4o') : 'gpt-4o';
   $('#inTemp').value = p ? (p.temperature ?? 0.8) : 0.8;
@@ -974,30 +1032,46 @@ function fillProfileForm(p) {
   $('#cfgDel').style.display = (p && p.id !== 'default') ? '' : 'none';
   $('#cfgTestMsg').textContent = '';
 }
-function syncTopBadgeFromProfile(p) {
-  if (!p) return;
-  $('#b-mode').innerHTML = `<span class="dot"></span>${p.has_api_key ? esc(p.model) : 'DEMO MODE'}`;
-  $('#b-mode').className = 'pill ' + (p.has_api_key ? 'ok' : 'warn');
-}
 function renderProfilesList() {
-  $('#profList').innerHTML = profilesCache.map(p => `
-    <div class="prof-item ${p.active ? 'active' : ''}" data-pid="${esc(p.id)}">
-      <div class="prof-name"><span>${esc(p.name)}</span>${p.active ? '<span class="chip good">使用中</span>' : ''}</div>
-      <div class="prof-sub">${esc(p.protocol || 'auto')} · ${esc(p.model)} · ${p.has_api_key ? esc(p.api_key_masked) : '离线'}</div>
-    </div>
-  `).join('');
+  $('#profList').innerHTML = profilesCache.map(p => {
+    const isAct = p.id === activeId;
+    const inPool = poolIds.includes(p.id);
+    return `
+      <div class="prof-item ${isAct ? 'active' : ''}" data-pid="${esc(p.id)}">
+        <div class="prof-name">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="event.stopPropagation()">
+            <input type="checkbox" class="pool-chk" data-pid="${esc(p.id)}" ${inPool ? 'checked' : ''} title="加入轮询调用组合" />
+            <span>${esc(p.name)}</span>
+          </label>
+          ${isAct ? '<span class="chip good">主接口</span>' : ''}
+        </div>
+        <div class="prof-sub">${esc(p.protocol || 'auto')} · ${esc(p.model)} · ${p.api_key_masked ? esc(p.api_key_masked) : (p.api_key ? '已配密钥' : '离线')}</div>
+      </div>
+    `;
+  }).join('');
   $$('.prof-item').forEach(el => {
     el.onclick = () => {
       const p = profilesCache.find(x => x.id === el.dataset.pid);
       if (p) fillProfileForm(p);
     };
   });
+  $$('.pool-chk').forEach(chk => {
+    chk.onchange = () => {
+      const pid = chk.dataset.pid;
+      if (chk.checked) { if (!poolIds.includes(pid)) poolIds.push(pid); }
+      else poolIds = poolIds.filter(x => x !== pid);
+      saveLS(LS_POOL_IDS, poolIds);
+      updateTopStatus();
+    };
+  });
 }
+
 async function openCfg() {
   $('#cfgModal').classList.add('open');
+  $('#inInterval').value = callIntervalSec;
   if (profilesCache.length) {
     renderProfilesList();
-    fillProfileForm(profilesCache.find(x => x.active) || profilesCache[0]);
+    fillProfileForm(getActiveProfile());
   }
   try {
     const [cfgRes, profRes] = await Promise.all([
@@ -1006,16 +1080,27 @@ async function openCfg() {
     ]);
     $('#inIter').value = cfgRes.max_iter || 5;
     $('#inTarget').value = cfgRes.target || 95;
-    profilesCache = profRes.profiles || [];
-    renderProfilesList();
-    const act = profilesCache.find(x => x.active) || profilesCache[0];
-    if (act) {
-      fillProfileForm(act);
-      syncTopBadgeFromProfile(act);
+    if (cfgRes.call_interval != null) {
+      callIntervalSec = Number(cfgRes.call_interval);
+      $('#inInterval').value = callIntervalSec;
+      saveLS(LS_INTERVAL, callIntervalSec);
     }
+    const serverProfs = profRes.profiles || [];
+    // 合并服务端与本地缓存，绝不丢失用户在前端保存的接口与激活选择
+    for (const sp of serverProfs) {
+      const idx = profilesCache.findIndex(x => x.id === sp.id);
+      if (idx < 0) profilesCache.push(sp);
+      else profilesCache[idx] = { ...profilesCache[idx], ...sp, api_key: profilesCache[idx].api_key || '***' };
+    }
+    if (!activeId && profRes.active_id) activeId = profRes.active_id;
+    saveLS(LS_PROFILES, profilesCache);
+    saveLS(LS_ACTIVE_ID, activeId);
+    renderProfilesList();
+    fillProfileForm(getActiveProfile());
+    updateTopStatus();
   } catch (e) {
     $('#cfgTestMsg').style.color = 'var(--crimson)';
-    $('#cfgTestMsg').textContent = '加载接口列表失败: ' + e.message;
+    $('#cfgTestMsg').textContent = '同步接口列表失败: ' + e.message;
   }
 }
 function closeCfg() { $('#cfgModal').classList.remove('open'); }
@@ -1041,12 +1126,15 @@ $('#cfgTest').onclick = async () => {
   msg.style.color = 'var(--txt-2)';
   msg.textContent = `正在实测 (${$('#inProto').value} / ${$('#inModel').value})…`;
   try {
+    const rawK = $('#inKey').value.trim();
+    const editingObj = profilesCache.find(x => x.id === editingProfileId);
+    const sendKey = (rawK === '***' && editingObj?.api_key && editingObj.api_key !== '***') ? editingObj.api_key : rawK;
     const res = await (await fetch(API + '/api/config/test', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        profile_id: $('#inKey').value === '***' ? editingProfileId : null,
+        profile_id: sendKey === '***' ? editingProfileId : null,
         protocol: $('#inProto').value,
-        api_key: $('#inKey').value,
+        api_key: sendKey,
         base_url: $('#inUrl').value,
         model: $('#inModel').value,
       }),
@@ -1056,7 +1144,7 @@ $('#cfgTest').onclick = async () => {
       msg.textContent = `✔ 测试通过 [${res.protocol}] · 模型 ${res.model} · 延迟 ${res.latency_ms} ms`;
     } else {
       msg.style.color = 'var(--crimson)';
-      msg.textContent = `✘ 测试失败 [${res.protocol || 'unknown'}]: ${res.error || '未知错误（请检查密钥、地址或模型名称）'}`;
+      msg.textContent = `✘ 测试失败 [${res.protocol || 'unknown'}]: ${res.error || '未知错误'}`;
     }
   } catch (e) {
     msg.style.color = 'var(--crimson)';
@@ -1071,19 +1159,26 @@ $('#cfgSave').onclick = async () => {
   try {
     maxIterVal = Number($('#inIter').value) || 5;
     targetVal = Number($('#inTarget').value) || 95;
+    callIntervalSec = Math.max(0, Math.min(30, Number($('#inInterval').value) || 0));
+    saveLS(LS_INTERVAL, callIntervalSec);
     $('#targetLbl').textContent = `TARGET ${targetVal}`;
+
     await fetch(API + '/api/config', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ max_iter: maxIterVal, target: targetVal, save_env: true }),
+      body: JSON.stringify({ max_iter: maxIterVal, target: targetVal, call_interval: callIntervalSec, save_env: true }),
     });
+
     const rawKey = $('#inKey').value.trim();
+    const editingObj = profilesCache.find(x => x.id === editingProfileId);
+    const effectiveKey = (rawKey === '***' && editingObj?.api_key && editingObj.api_key !== '***') ? editingObj.api_key : rawKey;
+
     const r = await (await fetch(API + '/api/profiles', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: editingProfileId,
         name: $('#inProfName').value,
         protocol: $('#inProto').value,
-        api_key: rawKey,
+        api_key: effectiveKey,
         base_url: $('#inUrl').value,
         model: $('#inModel').value,
         temperature: Number($('#inTemp').value),
@@ -1091,23 +1186,24 @@ $('#cfgSave').onclick = async () => {
         activate: true,
       }),
     })).json();
-    profilesCache = r.profiles || [];
-    const activeP = profilesCache.find(x => x.active) || profilesCache[0];
-    editingProfileId = activeP ? activeP.id : null;
-    saveActiveCache({
-      profile_id: editingProfileId,
-      name: $('#inProfName').value,
-      protocol: $('#inProto').value,
-      base_url: $('#inUrl').value,
-      api_key: rawKey === '***' ? (activeApiConfig?.api_key || '***') : rawKey,
-      model: $('#inModel').value,
-      temperature: Number($('#inTemp').value),
-      timeout: Number($('#inTimeout').value) || 180,
-    });
+
+    const savedId = r.active_id || r.profile?.id || editingProfileId || 'default';
+    const savedProf = (r.profiles || []).find(x => x.id === savedId) || {
+      id: savedId, name: $('#inProfName').value, protocol: $('#inProto').value,
+      base_url: $('#inUrl').value, model: $('#inModel').value,
+      has_api_key: Boolean(effectiveKey), api_key_masked: effectiveKey ? '***' : '',
+      temperature: Number($('#inTemp').value), timeout: Number($('#inTimeout').value) || 180,
+    };
+    savedProf.api_key = effectiveKey || '***';
+    profilesCache = [...profilesCache.filter(x => x.id !== savedId), savedProf];
+    activeId = savedId;
+    editingProfileId = savedId;
+    saveLS(LS_PROFILES, profilesCache);
+    saveLS(LS_ACTIVE_ID, activeId);
     renderProfilesList();
-    syncTopBadgeFromProfile(activeP);
+    updateTopStatus();
     msg.style.color = 'var(--emerald)';
-    msg.textContent = `✔ 已保存并切换为「${activeP?.model}」，顶部状态已同步！`;
+    msg.textContent = `✔ 已保存并激活「${savedProf.model}」（间隔 ${callIntervalSec}s），顶部状态已同步！`;
   } catch (e) {
     msg.style.color = 'var(--crimson)';
     msg.textContent = '✘ 保存失败: ' + e.message;
@@ -1117,14 +1213,16 @@ $('#cfgSave').onclick = async () => {
 };
 $('#cfgDel').onclick = async () => {
   if (!editingProfileId || editingProfileId === 'default') return;
-  const r = await (await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' })).json();
-  if (r.ok) {
-    profilesCache = r.profiles || [];
-    renderProfilesList();
-    const act = profilesCache.find(x => x.active) || profilesCache[0] || null;
-    fillProfileForm(act);
-    syncTopBadgeFromProfile(act);
-  }
+  await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' }).catch(() => {});
+  profilesCache = profilesCache.filter(x => x.id !== editingProfileId);
+  poolIds = poolIds.filter(x => x !== editingProfileId);
+  if (activeId === editingProfileId) activeId = profilesCache[0]?.id || 'default';
+  saveLS(LS_PROFILES, profilesCache);
+  saveLS(LS_POOL_IDS, poolIds);
+  saveLS(LS_ACTIVE_ID, activeId);
+  renderProfilesList();
+  fillProfileForm(getActiveProfile());
+  updateTopStatus();
 };
 
 document.addEventListener('keydown', e => {
@@ -1138,6 +1236,7 @@ document.addEventListener('keydown', e => {
 
 /* ============ 启动 ============ */
 async function boot() {
+  if (profilesCache.length) updateTopStatus();
   try {
     const [h, profRes] = await Promise.all([
       fetch(API + '/api/health').then(r => r.json()),
@@ -1145,17 +1244,15 @@ async function boot() {
     ]);
     maxIterVal = h.max_iter || 5; targetVal = h.target || 95;
     $('#targetLbl').textContent = `TARGET ${targetVal}`;
-    profilesCache = profRes.profiles || [];
-    const act = profilesCache.find(x => x.active);
-    if (act) {
-      syncTopBadgeFromProfile(act);
-      if (!activeApiConfig || activeApiConfig.profile_id !== act.id) {
-        saveActiveCache({ profile_id: act.id, name: act.name, protocol: act.protocol, base_url: act.base_url, api_key: '***', model: act.model, temperature: act.temperature, timeout: act.timeout });
-      }
-    } else if (activeApiConfig && activeApiConfig.model) {
-      $('#b-mode').innerHTML = `<span class="dot"></span>${esc(activeApiConfig.model)}`;
-      $('#b-mode').className = 'pill ' + (activeApiConfig.api_key ? 'ok' : 'warn');
-    } else {
+    const serverProfs = profRes.profiles || [];
+    if (!profilesCache.length && serverProfs.length) {
+      profilesCache = serverProfs;
+      activeId = profRes.active_id || serverProfs[0].id;
+      saveLS(LS_PROFILES, profilesCache);
+      saveLS(LS_ACTIVE_ID, activeId);
+    }
+    updateTopStatus();
+    if (!profilesCache.length) {
       $('#b-mode').innerHTML = `<span class="dot"></span>${h.mode === 'llm' ? esc(h.model) : 'DEMO MODE'}`;
       $('#b-mode').className = 'pill ' + (h.mode === 'llm' ? 'ok' : 'warn');
     }
