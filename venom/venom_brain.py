@@ -1641,6 +1641,100 @@ class VenomHandler(http.server.BaseHTTPRequestHandler):
                 dst.write_text(content, "utf-8")
                 written.append(rel)
             self._send_json({"ok": True, "written": written, "backup_dir": str(backup_root)})
+        elif path == "/api/step":
+            action = str(body.get("action") or "")
+            brain.llm.call_interval = 0.0  # 步间间隔由前端调度，避免双重等待
+            brain.llm.pool_cursor = int(body.get("pool_cursor") or 0)
+            raw_pool = body.get("api_pool")
+            resolved_pool = []
+            if isinstance(raw_pool, list):
+                for item in raw_pool:
+                    if isinstance(item, dict) and str(item.get("api_key") or "").strip():
+                        resolved_pool.append(dict(item))
+            brain.llm.pool = resolved_pool
+            api_cfg = body.get("api_config")
+            brain.llm.override = api_cfg if isinstance(api_cfg, dict) else None
+            try:
+                if action == "sota":
+                    orig = {safe_rel(f["path"]): f["content"] for f in (body.get("files") or []) if safe_rel(f["path"])}
+                    langs: dict[str, int] = {}
+                    for fp in orig:
+                        langs[ext_of(fp) or "?"] = langs.get(ext_of(fp) or "?", 0) + 1
+                    scan = {"file_count": len(orig), "bytes": sum(len(c.encode()) for c in orig.values()), "langs": langs}
+                    sota = brain.llm.json_call(SOTA_SYS, f"项目名: {body.get('name', 'host')}\n\n{render_files(orig)}", 0.4) if brain.llm.enabled else demo_sota(orig)
+                    sota["dimensions"] = sota.get("dimensions") or demo_sota(orig)["dimensions"]
+                    recalled = brain.memory.recall(f"{sota.get('domain', '')} {' '.join(sota.get('keywords', []))}")
+                    eff_model = " -> ".join(str(x.get("model")) for x in brain.llm.pool[:3]) if brain.llm.pool else str((brain.llm.override or {}).get("model") or CFG.model)
+                    self._send_json({"ok": True, "mode": brain.mode, "model": eff_model, "scan": scan, "sota": sota, "recalled": [{"title": s["title"], "strategy": s["strategy"], "similarity": s["similarity"], "score": s.get("score", "-")} for s in recalled]})
+                elif action == "actor":
+                    sota = body.get("sota") or {}
+                    cur = dict(body.get("files") or {})
+                    orig = dict(body.get("original") or {})
+                    it = int(body.get("iter") or 1)
+                    shift = bool(body.get("paradigm_shift"))
+                    if brain.llm.enabled:
+                        shift_note = "\n\n【停滞逃逸 · 范式跃迁】连续未突破最高分，请做架构级重构。" if shift else ""
+                        usr = f"【SOTA 维度表】\n{json.dumps(sota.get('dimensions', []), ensure_ascii=False)}\n\n【差距分析】\n{sota.get('gap_analysis', '')}\n\n【历史技能】\n{json.dumps(body.get('recalled') or [], ensure_ascii=False) or '无'}\n\n【上一轮反思】\n{body.get('reflection') or '(首轮,无)'}{shift_note}\n\n【当前项目文件(第 {it} 轮)】\n{render_files(cur)}"
+                        out = brain.llm.json_call(ACTOR_SYS, usr, min(1.1, CFG.temperature + (0.2 if shift else 0.0)))
+                        cd = out.get("cross_domain") or {}
+                        hyps = [str(h) for h in (out.get("hypotheses") or [])][:3]
+                        chg = []
+                        for f in out.get("files", []):
+                            rel = safe_rel(str(f.get("path", "")))
+                            if rel and isinstance(f.get("content"), str):
+                                cur[rel] = f["content"]
+                                chg.append(rel)
+                        plan = out.get("selected_hypothesis") or out.get("plan", "")
+                    else:
+                        src, concept, app = CROSS_POOL[(it - 1) % len(CROSS_POOL)]
+                        cd = {"source_domain": src, "concept": f"{concept}(演示)", "application": app}
+                        missing = [k for k, _ in _demo_rubric(orig, cur, sandbox_check(orig, cur))["missing"]]
+                        chg = demo_apply(cur, missing)
+                        hyps = [f"假设 A: 修复 {', '.join(missing[:2]) or '规范'}"]
+                        plan = f"离线启发式修复: {', '.join(missing[:2]) or '无待办'}"
+                    self._send_json({"ok": True, "inspiration": cd, "plan": plan, "hypotheses": hyps, "changed": chg, "files": cur})
+                elif action == "eval":
+                    sota = body.get("sota") or {}
+                    orig = dict(body.get("original") or {})
+                    cur = dict(body.get("current") or {})
+                    it = int(body.get("iter") or 1)
+                    static = sandbox_check(orig, cur)
+                    dim_names = [d["name"] for d in sota.get("dimensions", [])]
+                    if brain.llm.enabled:
+                        usr = f"【SOTA 维度表(维度名原样使用)】\n{json.dumps(sota.get('dimensions', []), ensure_ascii=False)}\n\n【沙箱静态检查】\n{json.dumps(static, ensure_ascii=False)}\n\n【跨界策略】\n{json.dumps(body.get('inspiration') or {}, ensure_ascii=False)}\n计划: {body.get('plan', '')}\n\n【候选文件】\n{render_files(cur)}"
+                        ev = brain.llm.json_call(JUDGE_SYS, usr, 0.2)
+                        sc = int(max(0, min(100, float(ev.get("score", 0)))))
+                        if not static["ok"]:
+                            sc = min(sc, 60)
+                        gaps, refl = ev.get("gaps", []), ev.get("reflection", "")
+                        dims = {k: int(v) for k, v in (ev.get("dimension_scores") or {}).items() if k in dim_names}
+                    else:
+                        r = _demo_rubric(orig, cur, static)
+                        sc, dims = r["score"], r["dims"]
+                        gaps = [w for _, w in r["missing"]]
+                        refl = f"第 {it} 轮仍有 {len(gaps)} 类缺陷: {'; '.join(gaps)}" if gaps else "所有离线评分项均已满足。"
+                    self._send_json({"ok": True, "score": sc, "dimension_scores": dims, "static": static, "gaps": gaps, "reflection": refl})
+                elif action == "finalize":
+                    orig = dict(body.get("original") or {})
+                    best_files = dict(body.get("best_files") or {})
+                    best_score = int(body.get("best_score") or 0)
+                    passed = bool(body.get("passed"))
+                    sota = body.get("sota") or {}
+                    if body.get("inject_standard", True):
+                        interim = [fp for fp, c in best_files.items() if orig.get(fp) != c]
+                        best_files.update(build_host_standard_files(str(body.get("name") or "host"), sota, best_score, passed, str(body.get("reflection") or ""), interim, best_files))
+                    out_files = [{"path": fp, "content": c, "changed": True, "is_new": fp not in orig, "diff": diff_stats(orig.get(fp, ""), c)} for fp, c in best_files.items() if orig.get(fp) != c]
+                    sk = None
+                    total = len(brain.memory.skills)
+                    if best_score >= 80 and body.get("inspiration"):
+                        ins = body["inspiration"]
+                        sk = {"title": f"{sota.get('domain', '项目')} 进化策略", "domain": sota.get("domain", ""), "keywords": sota.get("keywords", []), "strategy": str(body.get("plan") or ins.get("concept", "")), "pattern": "Step-by-Step Reflexion", "cross_domain_tactic": str(ins.get("application", "")), "score": best_score, "surpassed": passed, "source_project": str(body.get("name") or "host")}
+                        total = brain.memory.add(sk)
+                    self._send_json({"ok": True, "files": out_files, "skill": sk, "total": total})
+                else:
+                    self._send_json({"ok": False, "error": f"Unknown action: {action}"}, 400)
+            except Exception as ex:  # noqa: BLE001
+                self._send_json({"ok": False, "error": str(ex)}, 500)
         elif path == "/api/evolve":
             self.send_response(200)
             self._cors_headers()
