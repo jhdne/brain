@@ -106,7 +106,7 @@ class RuntimeConfig:
         self.timeout: int = max(30, min(300, int(os.getenv("VENOM_TIMEOUT", "180"))))
         self.call_interval: float = max(0.0, min(30.0, float(os.getenv("VENOM_CALL_INTERVAL", "3.0"))))
         self.protocol: str = os.getenv("VENOM_PROTOCOL", "auto").strip() or "auto"
-        self.active_profile_id: str = "default"
+        self.active_profile_id: str = ""
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -152,24 +152,18 @@ class ApiProfileStore:
     def _load(self) -> None:
         if self.path.exists():
             try:
-                self.profiles = json.loads(self.path.read_text("utf-8"))
+                raw = json.loads(self.path.read_text("utf-8"))
+                if isinstance(raw, list):
+                    self.profiles = [x for x in raw if x.get("id") != "default"]
+                elif isinstance(raw, dict):
+                    self.profiles = [x for x in raw.get("profiles", []) if x.get("id") != "default"]
+                    self.active_profile_id = raw.get("active_id", "")
+                    if self.active_profile_id == "default":
+                        self.active_profile_id = ""
             except Exception:
                 self.profiles = []
-        if not self.profiles:
-            self.profiles = [
-                {
-                    "id": "default",
-                    "name": "默认接口 (Env / Custom)",
-                    "base_url": CFG.base_url,
-                    "api_key": CFG.api_key,
-                    "protocol": CFG.protocol,
-                    "model": CFG.model,
-                    "temperature": CFG.temperature,
-                    "timeout": CFG.timeout,
-                    "created_at": int(time.time()),
-                }
-            ]
-            self._flush()
+        if self.profiles and not any(x["id"] == CFG.active_profile_id for x in self.profiles):
+            self.activate(self.profiles[0]["id"])
 
     def _flush(self) -> None:
         self.path.write_text(json.dumps(self.profiles, ensure_ascii=False, indent=2), "utf-8")
@@ -234,15 +228,17 @@ class ApiProfileStore:
         return target
 
     def delete(self, pid: str) -> bool:
-        if pid == "default" or len(self.profiles) <= 1:
-            return False
         before = len(self.profiles)
         self.profiles = [x for x in self.profiles if x["id"] != pid]
         if len(self.profiles) == before:
             return False
         self._flush()
         if CFG.active_profile_id == pid:
-            self.activate(self.profiles[0]["id"])
+            if self.profiles:
+                self.activate(self.profiles[0]["id"])
+            else:
+                CFG.active_profile_id = ""
+                CFG.api_key = ""
         return True
 
     def get_raw(self, pid: str) -> Optional[dict[str, Any]]:

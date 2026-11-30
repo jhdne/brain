@@ -319,6 +319,7 @@ kbd{
       <button class="btn" id="btnCfg">⚙ API 接口管理 <kbd>⌘,</kbd></button>
       <button class="btn" id="btnSelf">🧠 核心大脑自迭代 <kbd>⌘E</kbd></button>
       <button class="btn pri" id="btnGo" disabled>☣ 启动进化 <kbd>⌘↵</kbd></button>
+      <button class="btn danger" id="btnStop" style="display:none">⏹ 停止</button>
     </div>
   </header>
 
@@ -428,32 +429,44 @@ kbd{
       </div>
       <div class="prof-form">
         <div class="preset-row">
-          <span class="preset" data-name="OpenAI 官方" data-url="https://api.openai.com/v1" data-model="gpt-4o">OpenAI</span>
-          <span class="preset" data-name="DeepSeek 官接口" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</span>
-          <span class="preset" data-name="OpenRouter Claude" data-url="https://openrouter.ai/api/v1" data-model="anthropic/claude-3.5-sonnet">OpenRouter</span>
-          <span class="preset" data-name="硅基流动 Qwen" data-url="https://api.siliconflow.cn/v1" data-model="Qwen/Qwen2.5-Coder-32B-Instruct">硅基流动</span>
-          <span class="preset" data-name="本地 Ollama" data-url="http://127.0.0.1:11434/v1" data-model="qwen2.5-coder">Ollama</span>
-          <span class="preset" data-name="离线演示模式" data-url="" data-model="gpt-4o" data-clear="1">离线演示</span>
+          <span class="preset" data-proto="openai" data-name="OpenAI" data-url="https://api.openai.com/v1" data-model="gpt-4o">OpenAI</span>
+          <span class="preset" data-proto="gemini" data-name="Google Gemini" data-url="https://generativelanguage.googleapis.com" data-model="gemini-2.5-flash">Gemini 原生</span>
+          <span class="preset" data-proto="anthropic" data-name="Anthropic Claude" data-url="https://api.anthropic.com" data-model="claude-3-7-sonnet-20250219">Claude 原生</span>
+          <span class="preset" data-proto="openai" data-name="DeepSeek" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</span>
+          <span class="preset" data-proto="openai" data-name="Groq" data-url="https://api.groq.com/openai/v1" data-model="llama-3.3-70b-versatile">Groq</span>
+          <span class="preset" data-proto="openai" data-name="本地 Ollama" data-url="http://127.0.0.1:11434/v1" data-model="qwen2.5-coder">Ollama</span>
+          <span class="preset" data-proto="auto" data-name="离线演示模式" data-url="" data-model="gpt-4o" data-clear="1">离线演示</span>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>接口名称 (Profile Name)</label>
+            <input id="inProfName" type="text" placeholder="例如：Gemini / DeepSeek / 自定义" />
+          </div>
+          <div class="field">
+            <label>接口协议格式 (Protocol)</label>
+            <select id="inProto" style="width:100%;padding:7px 10px;border-radius:7px;font-family:var(--mono);font-size:12px;background:#05070a;border:1px solid var(--line);color:var(--txt);outline:none">
+              <option value="auto">自动识别 (OpenAI / Gemini / Claude)</option>
+              <option value="openai">OpenAI 兼容格式 (/chat/completions)</option>
+              <option value="gemini">Google Gemini 原生格式 (:generateContent)</option>
+              <option value="anthropic">Anthropic Claude 原生格式 (/v1/messages)</option>
+            </select>
+          </div>
         </div>
         <div class="field">
-          <label>接口名称 (Profile Name)</label>
-          <input id="inProfName" type="text" placeholder="例如：我的 DeepSeek 中转站" />
-        </div>
-        <div class="field">
-          <label>API 密钥 (OPENAI_API_KEY) <span id="keyHint" style="color:var(--txt-3)"></span></label>
+          <label>API 密钥 (支持任意格式 Key：sk- / gsk_ / AIza / AQ. 等) <span id="keyHint" style="color:var(--txt-3)"></span></label>
           <div style="display:flex;gap:6px">
-            <input id="inKey" type="password" placeholder="sk-... (留空则使用离线演示模式)" style="flex:1" />
+            <input id="inKey" type="password" placeholder="粘贴任意格式密钥（留空则使用离线演示模式）" style="flex:1" />
             <button class="btn" id="toggleKey" type="button">👁</button>
           </div>
         </div>
         <div class="field">
-          <label>自定义接口地址 (BASE_URL · 兼容任意 OpenAI 协议网关)</label>
-          <input id="inUrl" type="text" placeholder="https://api.openai.com/v1" />
+          <label>接口地址 (BASE_URL · 任意域名/网关)</label>
+          <input id="inUrl" type="text" placeholder="https://generativelanguage.googleapis.com 或 https://api.openai.com/v1" />
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>模型名称 (VENOM_MODEL)</label>
-            <input id="inModel" type="text" value="gpt-4o" />
+            <label>模型名称 (Model ID)</label>
+            <input id="inModel" type="text" value="gpt-4o" placeholder="如 gemini-2.5-flash / gpt-4o" />
           </div>
           <div class="field">
             <label>温度 (0.0-1.2) / 超时 (30-300s)</label>
@@ -465,13 +478,19 @@ kbd{
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>最大迭代轮数 (Max_Iter 1-10)</label>
-            <input id="inIter" type="number" min="1" max="10" value="5" />
+            <label>每次调用间隔秒数 (0-30s 防限流)</label>
+            <input id="inInterval" type="number" min="0" max="30" step="0.5" value="3" />
           </div>
           <div class="field">
-            <label>SOTA 达标分数 (Target 60-100)</label>
-            <input id="inTarget" type="number" min="60" max="100" value="95" />
+            <label>最大迭代 (1-10) / 目标分 (60-100)</label>
+            <div class="grid-2">
+              <input id="inIter" type="number" min="1" max="10" value="5" />
+              <input id="inTarget" type="number" min="60" max="100" value="95" />
+            </div>
           </div>
+        </div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--txt-3)">
+          💡 在左侧勾选多个接口即可组成「轮询调用组合」：第1次用接口A，第2次用接口B，遇错自动切换下一个。
         </div>
         <div id="cfgTestMsg" style="font-family:var(--mono);font-size:11.5px;min-height:18px;color:var(--txt-2)"></div>
       </div>
@@ -848,65 +867,213 @@ async function writeBackSelf(changed) {
   }
 }
 
-/* ============ 发起进化 ============ */
+/* ============ 发起进化（强一致配置 + 轮询组合 + 永不中断自动续跑） ============ */
+const LS_PROFILES = 'venom_profiles_v4';
+const LS_ACTIVE_ID = 'venom_active_id_v4';
+const LS_POOL_IDS = 'venom_pool_ids_v4';
+const LS_INTERVAL = 'venom_interval_v4';
+
+function loadLS(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } }
+function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+let profilesCache = loadLS(LS_PROFILES, []);
+let activeId = loadLS(LS_ACTIVE_ID, '');
+let poolIds = loadLS(LS_POOL_IDS, []);
+let callIntervalSec = Number(loadLS(LS_INTERVAL, 3));
+
+function getActiveProfile() {
+  return profilesCache.find(x => x.id === activeId) || profilesCache.find(x => x.active) || profilesCache[0] || null;
+}
+function getPoolProfiles() {
+  return poolIds.map(id => profilesCache.find(x => x.id === id)).filter(Boolean);
+}
+function updateTopStatus() {
+  const pool = getPoolProfiles();
+  const act = getActiveProfile();
+  if (pool.length >= 2) {
+    const label = `轮询(${pool.length}): ${pool.slice(0, 2).map(p => p.model).join(' → ')}`;
+    $('#b-mode').innerHTML = `<span class="dot"></span>${esc(label)}`;
+    $('#b-mode').className = 'pill ok';
+  } else if (act) {
+    const hasKey = Boolean(act.has_api_key || (act.api_key && act.api_key !== '***'));
+    $('#b-mode').innerHTML = `<span class="dot"></span>${hasKey ? esc(act.model) : 'DEMO MODE'}`;
+    $('#b-mode').className = 'pill ' + (hasKey ? 'ok' : 'warn');
+  }
+}
+
+let currentAbort = null;
+let userAborted = false;
+
+$('#btnStop').onclick = () => {
+  userAborted = true;
+  if (currentAbort) currentAbort.abort();
+  log('sys', '⏹ 用户手动中断进化。', 't-err');
+  orb.classList.remove('infecting'); stage.classList.remove('infecting-on');
+  $('#stageState').textContent = 'ABORTED BY USER';
+  $('#btnGo').disabled = false;
+  $('#btnStop').style.display = 'none';
+};
+
 async function runEvolution() {
   if (!host || !host.files.length) return;
   resetRun(); switchTab('iters');
-  $('#btnGo').disabled = true; orb.classList.remove('done'); orb.classList.add('infecting'); stage.classList.add('infecting-on');
+  userAborted = false;
+  $('#btnGo').disabled = true;
+  $('#btnStop').style.display = '';
+  orb.classList.remove('done'); orb.classList.add('infecting'); stage.classList.add('infecting-on');
   $('#stageState').textContent = 'EVOLVING · ACTIVE';
-  log('sys', `☣ Venom 已附着于「${host.name}」，启动 UCB1 + ToT + Reflexion 进化…`);
-  try {
-    const res = await fetch(API + '/api/evolve', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: host.name, files: host.files, max_iter: maxIterVal, inject_standard: $('#injectStd').checked,
-      }),
-    });
-    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
-    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-    for (;;) {
-      const { value, done } = await reader.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
-        const line = chunk.split('\n').find(l => l.startsWith('data:')); if (!line) continue;
-        try { await onEvent(JSON.parse(line.slice(5).trim())); } catch (e) { console.error(e); }
-      }
+
+  const act = getActiveProfile();
+  const pool = getPoolProfiles();
+  const apiConfigPayload = act ? {
+    profile_id: act.id, name: act.name, protocol: act.protocol || 'auto',
+    base_url: act.base_url, api_key: act.api_key || '***', model: act.model,
+    temperature: act.temperature ?? 0.8, timeout: act.timeout ?? 180,
+  } : undefined;
+  const apiPoolPayload = pool.length ? pool.map(p => ({
+    profile_id: p.id, name: p.name, protocol: p.protocol || 'auto',
+    base_url: p.base_url, api_key: p.api_key || '***', model: p.model,
+    temperature: p.temperature ?? 0.8, timeout: p.timeout ?? 180,
+  })) : undefined;
+
+  const desc = pool.length >= 2 ? `组合轮询(${pool.map(x => x.model).join(' → ')})` : (act?.model || '默认模型');
+  log('sys', `☣ Venom 已附着于「${host.name}」| 接口: ${desc} | 间隔: ${callIntervalSec}s`);
+
+  let completedIters = 0;
+  let workingFiles = host.files.map(f => ({ ...f }));
+  let finished = false;
+  let fatalError = false;
+
+  for (let resumeTry = 0; resumeTry <= 10 && !finished && !userAborted && !fatalError; resumeTry++) {
+    const remainIter = Math.max(1, maxIterVal - completedIters);
+    if (resumeTry > 0) {
+      log('sys', `🔄 自动修复续跑（第 ${resumeTry}/10 次，无需人工干预，剩余 ${remainIter} 轮）…`, 't-sota');
+      await new Promise(r => setTimeout(r, Math.max(3500, callIntervalSec * 1000)));
+      if (userAborted) break;
     }
-  } catch (e) { onEvent({ type: 'error', message: e.message }); }
+    currentAbort = new AbortController();
+    let gotRecoverableErr = false;
+    try {
+      const res = await fetch(API + '/api/evolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: currentAbort.signal,
+        body: JSON.stringify({
+          name: host.name,
+          files: workingFiles,
+          max_iter: remainIter,
+          inject_standard: $('#injectStd').checked,
+          api_config: apiConfigPayload,
+          api_pool: apiPoolPayload,
+          call_interval: callIntervalSec,
+        }),
+      });
+      if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          const line = chunk.split('\n').find(l => l.startsWith('data:'));
+          if (!line) continue;
+          try {
+            const ev = JSON.parse(line.slice(5).trim());
+            if (ev.type === 'eval') completedIters++;
+            if (ev.type === 'file' && ev.path && typeof ev.content === 'string') {
+              const idx = workingFiles.findIndex(x => x.path === ev.path);
+              if (idx >= 0) workingFiles[idx].content = ev.content;
+              else workingFiles.push({ path: ev.path, content: ev.content });
+            }
+            if (ev.type === 'done') { finished = true; await onEvent(ev); }
+            else if (ev.type === 'error') {
+              const m = String(ev.message || '');
+              if (m.includes('未配置 API')) { fatalError = true; await onEvent(ev); }
+              else {
+                gotRecoverableErr = true;
+                log('sys', `⚠ 遇到接口/网络波动 (${m.slice(0, 120)})，准备自动重试续跑…`, 't-sota');
+              }
+            } else {
+              await onEvent(ev);
+            }
+          } catch (e) { console.error(e); }
+        }
+      }
+      if (finished || fatalError) break;
+      if (!gotRecoverableErr && completedIters >= maxIterVal) break;
+    } catch (e) {
+      if (userAborted || e.name === 'AbortError') break;
+      log('sys', `⚠ 连接中断 (${e.message})，将自动重连续跑…`, 't-sota');
+    }
+  }
+  if (!finished && !userAborted && !fatalError) {
+    onEvent({ type: 'error', message: '多次自动重连后仍未完成，请检查接口配额或网络状态。' });
+  }
+  $('#btnStop').style.display = 'none';
+  $('#btnGo').disabled = false;
+  orb.classList.remove('infecting'); stage.classList.remove('infecting-on');
 }
 $('#btnGo').onclick = runEvolution;
 
-/* ============ 多接口自定义 API 管理 ============ */
-let profilesCache = [];
+/* ============ 多接口自定义 API 管理（轮询组合 + 间隔控制 + 强一致） ============ */
 function fillProfileForm(p) {
   editingProfileId = p ? p.id : null;
   $('#inProfName').value = p ? p.name : '';
-  $('#inKey').value = p && p.has_api_key ? '***' : '';
-  $('#keyHint').textContent = p && p.has_api_key ? `(已保存: ${p.api_key_masked})` : '(未配置)';
+  $('#inProto').value = p ? (p.protocol || 'auto') : 'auto';
+  $('#inKey').value = p && (p.has_api_key || (p.api_key && p.api_key !== '***')) ? '***' : '';
+  $('#keyHint').textContent = p && p.api_key_masked ? `(已保存: ${p.api_key_masked})` : (p?.api_key ? '(已配置)' : '(未配置)');
   $('#inUrl').value = p ? (p.base_url || '') : 'https://api.openai.com/v1';
   $('#inModel').value = p ? (p.model || 'gpt-4o') : 'gpt-4o';
   $('#inTemp').value = p ? (p.temperature ?? 0.8) : 0.8;
   $('#inTimeout').value = p ? (p.timeout ?? 180) : 180;
-  $('#cfgDel').style.display = (p && p.id !== 'default') ? '' : 'none';
+  $('#cfgDel').style.display = p ? '' : 'none';
   $('#cfgTestMsg').textContent = '';
 }
 function renderProfilesList() {
-  $('#profList').innerHTML = profilesCache.map(p => `
-    <div class="prof-item ${p.active ? 'active' : ''}" data-pid="${esc(p.id)}">
-      <div class="prof-name"><span>${esc(p.name)}</span>${p.active ? '<span class="chip good">使用中</span>' : ''}</div>
-      <div class="prof-sub">${esc(p.model)} · ${p.has_api_key ? esc(p.api_key_masked) : '离线'}</div>
-    </div>
-  `).join('');
+  if (!profilesCache.length) { $('#profList').innerHTML = '<div style="font-size:11.5px;color:var(--txt-3);padding:8px">暂无接口，请点击上方「+ 新增 AI API 接口」</div>'; return; }
+  $('#profList').innerHTML = profilesCache.map(p => {
+    const isAct = p.id === activeId;
+    const inPool = poolIds.includes(p.id);
+    return `
+      <div class="prof-item ${isAct ? 'active' : ''}" data-pid="${esc(p.id)}">
+        <div class="prof-name">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="event.stopPropagation()">
+            <input type="checkbox" class="pool-chk" data-pid="${esc(p.id)}" ${inPool ? 'checked' : ''} title="加入轮询调用组合" />
+            <span>${esc(p.name)}</span>
+          </label>
+          ${isAct ? '<span class="chip good">主接口</span>' : ''}
+        </div>
+        <div class="prof-sub">${esc(p.protocol || 'auto')} · ${esc(p.model)} · ${p.api_key_masked ? esc(p.api_key_masked) : (p.api_key ? '已配密钥' : '离线')}</div>
+      </div>
+    `;
+  }).join('');
   $$('.prof-item').forEach(el => {
     el.onclick = () => {
       const p = profilesCache.find(x => x.id === el.dataset.pid);
       if (p) fillProfileForm(p);
     };
   });
+  $$('.pool-chk').forEach(chk => {
+    chk.onchange = () => {
+      const pid = chk.dataset.pid;
+      if (chk.checked) { if (!poolIds.includes(pid)) poolIds.push(pid); }
+      else poolIds = poolIds.filter(x => x !== pid);
+      saveLS(LS_POOL_IDS, poolIds);
+      updateTopStatus();
+    };
+  });
 }
+
 async function openCfg() {
+  $('#cfgModal').classList.add('open');
+  $('#inInterval').value = callIntervalSec;
+  if (profilesCache.length) {
+    renderProfilesList();
+    fillProfileForm(getActiveProfile());
+  }
   try {
     const [cfgRes, profRes] = await Promise.all([
       fetch(API + '/api/config').then(r => r.json()),
@@ -914,14 +1081,28 @@ async function openCfg() {
     ]);
     $('#inIter').value = cfgRes.max_iter || 5;
     $('#inTarget').value = cfgRes.target || 95;
-    profilesCache = profRes.profiles || [];
+    if (cfgRes.call_interval != null) {
+      callIntervalSec = Number(cfgRes.call_interval);
+      $('#inInterval').value = callIntervalSec;
+      saveLS(LS_INTERVAL, callIntervalSec);
+    }
+    const serverProfs = profRes.profiles || [];
+    // 合并服务端与本地缓存，绝不丢失用户在前端保存的接口与激活选择
+    for (const sp of serverProfs) {
+      const idx = profilesCache.findIndex(x => x.id === sp.id);
+      if (idx < 0) profilesCache.push(sp);
+      else profilesCache[idx] = { ...profilesCache[idx], ...sp, api_key: profilesCache[idx].api_key || '***' };
+    }
+    if (!activeId && profRes.active_id) activeId = profRes.active_id;
+    saveLS(LS_PROFILES, profilesCache);
+    saveLS(LS_ACTIVE_ID, activeId);
     renderProfilesList();
-    const act = profilesCache.find(x => x.active) || profilesCache[0];
-    fillProfileForm(act || null);
+    fillProfileForm(getActiveProfile());
+    updateTopStatus();
   } catch (e) {
-    $('#cfgTestMsg').textContent = '加载接口失败: ' + e.message;
+    $('#cfgTestMsg').style.color = 'var(--crimson)';
+    $('#cfgTestMsg').textContent = '同步接口列表失败: ' + e.message;
   }
-  $('#cfgModal').classList.add('open');
 }
 function closeCfg() { $('#cfgModal').classList.remove('open'); }
 
@@ -930,42 +1111,75 @@ $('#cfgCancel').onclick = closeCfg;
 $('#toggleKey').onclick = () => { $('#inKey').type = $('#inKey').type === 'password' ? 'text' : 'password'; };
 $('#btnNewProf').onclick = () => {
   fillProfileForm(null);
-  $('#inProfName').value = '新增自定义接口 #' + (profilesCache.length + 1);
+  $('#inProfName').value = '自定义接口 #' + (profilesCache.length + 1);
   $('#inProfName').focus();
 };
 $$('.preset').forEach(p => p.onclick = () => {
   if (p.dataset.name) $('#inProfName').value = p.dataset.name;
+  if (p.dataset.proto) $('#inProto').value = p.dataset.proto;
   if (p.dataset.clear) $('#inKey').value = '';
   $('#inUrl').value = p.dataset.url || '';
   $('#inModel').value = p.dataset.model || 'gpt-4o';
 });
 $('#cfgTest').onclick = async () => {
-  const msg = $('#cfgTestMsg');
-  msg.style.color = 'var(--txt-2)'; msg.textContent = '正在由服务端实测该 API 接口连通性…';
+  const btn = $('#cfgTest'), msg = $('#cfgTestMsg');
+  btn.disabled = true;
+  msg.style.color = 'var(--txt-2)';
+  msg.textContent = `正在实测 (${$('#inProto').value} / ${$('#inModel').value})…`;
   try {
+    const rawK = $('#inKey').value.trim();
+    const editingObj = profilesCache.find(x => x.id === editingProfileId);
+    const sendKey = (rawK === '***' && editingObj?.api_key && editingObj.api_key !== '***') ? editingObj.api_key : rawK;
     const res = await (await fetch(API + '/api/config/test', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        profile_id: $('#inKey').value === '***' ? editingProfileId : null,
-        api_key: $('#inKey').value, base_url: $('#inUrl').value, model: $('#inModel').value,
+        profile_id: sendKey === '***' ? editingProfileId : null,
+        protocol: $('#inProto').value,
+        api_key: sendKey,
+        base_url: $('#inUrl').value,
+        model: $('#inModel').value,
       }),
     })).json();
-    if (res.ok) { msg.style.color = 'var(--emerald)'; msg.textContent = `✔ 接口正常！模型 ${res.model} · 延迟 ${res.latency_ms} ms`; }
-    else { msg.style.color = 'var(--crimson)'; msg.textContent = `✘ 测试失败: ${res.error || '未知错误'}`; }
-  } catch (e) { msg.style.color = 'var(--crimson)'; msg.textContent = '✘ 请求异常: ' + e.message; }
+    if (res.ok) {
+      msg.style.color = 'var(--emerald)';
+      msg.textContent = `✔ 测试通过 [${res.protocol}] · 模型 ${res.model} · 延迟 ${res.latency_ms} ms`;
+    } else {
+      msg.style.color = 'var(--crimson)';
+      msg.textContent = `✘ 测试失败 [${res.protocol || 'unknown'}]: ${res.error || '未知错误'}`;
+    }
+  } catch (e) {
+    msg.style.color = 'var(--crimson)';
+    msg.textContent = '✘ 请求异常: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
 };
 $('#cfgSave').onclick = async () => {
+  const btn = $('#cfgSave'), msg = $('#cfgTestMsg');
+  btn.disabled = true;
   try {
+    maxIterVal = Number($('#inIter').value) || 5;
+    targetVal = Number($('#inTarget').value) || 95;
+    callIntervalSec = Math.max(0, Math.min(30, Number($('#inInterval').value) || 0));
+    saveLS(LS_INTERVAL, callIntervalSec);
+    $('#targetLbl').textContent = `TARGET ${targetVal}`;
+
     await fetch(API + '/api/config', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ max_iter: Number($('#inIter').value) || 5, target: Number($('#inTarget').value) || 95, save_env: true }),
+      body: JSON.stringify({ max_iter: maxIterVal, target: targetVal, call_interval: callIntervalSec, save_env: true }),
     });
+
+    const rawKey = $('#inKey').value.trim();
+    const editingObj = profilesCache.find(x => x.id === editingProfileId);
+    const effectiveKey = (rawKey === '***' && editingObj?.api_key && editingObj.api_key !== '***') ? editingObj.api_key : rawKey;
+
     const r = await (await fetch(API + '/api/profiles', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: editingProfileId,
         name: $('#inProfName').value,
-        api_key: $('#inKey').value,
+        protocol: $('#inProto').value,
+        api_key: effectiveKey,
         base_url: $('#inUrl').value,
         model: $('#inModel').value,
         temperature: Number($('#inTemp').value),
@@ -973,22 +1187,43 @@ $('#cfgSave').onclick = async () => {
         activate: true,
       }),
     })).json();
-    profilesCache = r.profiles || [];
+
+    const savedId = r.active_id || r.profile?.id || editingProfileId || 'default';
+    const savedProf = (r.profiles || []).find(x => x.id === savedId) || {
+      id: savedId, name: $('#inProfName').value, protocol: $('#inProto').value,
+      base_url: $('#inUrl').value, model: $('#inModel').value,
+      has_api_key: Boolean(effectiveKey), api_key_masked: effectiveKey ? '***' : '',
+      temperature: Number($('#inTemp').value), timeout: Number($('#inTimeout').value) || 180,
+    };
+    savedProf.api_key = effectiveKey || '***';
+    profilesCache = [...profilesCache.filter(x => x.id !== savedId), savedProf];
+    activeId = savedId;
+    editingProfileId = savedId;
+    saveLS(LS_PROFILES, profilesCache);
+    saveLS(LS_ACTIVE_ID, activeId);
     renderProfilesList();
-    await boot();
-    $('#cfgTestMsg').style.color = 'var(--emerald)';
-    $('#cfgTestMsg').textContent = '✔ 接口已保存并激活！';
-  } catch (e) { alert('保存失败: ' + e.message); }
+    updateTopStatus();
+    msg.style.color = 'var(--emerald)';
+    msg.textContent = `✔ 已保存并激活「${savedProf.model}」（间隔 ${callIntervalSec}s），顶部状态已同步！`;
+  } catch (e) {
+    msg.style.color = 'var(--crimson)';
+    msg.textContent = '✘ 保存失败: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
 };
 $('#cfgDel').onclick = async () => {
-  if (!editingProfileId || editingProfileId === 'default') return;
-  const r = await (await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' })).json();
-  if (r.ok) {
-    profilesCache = r.profiles || [];
-    renderProfilesList();
-    fillProfileForm(profilesCache.find(x => x.active) || profilesCache[0] || null);
-    await boot();
-  }
+  if (!editingProfileId) return;
+  await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' }).catch(() => {});
+  profilesCache = profilesCache.filter(x => x.id !== editingProfileId);
+  poolIds = poolIds.filter(x => x !== editingProfileId);
+  if (activeId === editingProfileId) activeId = profilesCache[0]?.id || '';
+  saveLS(LS_PROFILES, profilesCache);
+  saveLS(LS_POOL_IDS, poolIds);
+  saveLS(LS_ACTIVE_ID, activeId);
+  renderProfilesList();
+  fillProfileForm(getActiveProfile());
+  updateTopStatus();
 };
 
 document.addEventListener('keydown', e => {
@@ -1002,12 +1237,26 @@ document.addEventListener('keydown', e => {
 
 /* ============ 启动 ============ */
 async function boot() {
+  if (profilesCache.length) updateTopStatus();
   try {
-    const h = await (await fetch(API + '/api/health')).json();
+    const [h, profRes] = await Promise.all([
+      fetch(API + '/api/health').then(r => r.json()),
+      fetch(API + '/api/profiles').then(r => r.json()).catch(() => ({ profiles: [] })),
+    ]);
     maxIterVal = h.max_iter || 5; targetVal = h.target || 95;
     $('#targetLbl').textContent = `TARGET ${targetVal}`;
-    $('#b-mode').innerHTML = `<span class="dot"></span>${h.mode === 'llm' ? esc(h.model) : 'DEMO MODE'}`;
-    $('#b-mode').className = 'pill ' + (h.mode === 'llm' ? 'ok' : 'warn');
+    const serverProfs = profRes.profiles || [];
+    if (!profilesCache.length && serverProfs.length) {
+      profilesCache = serverProfs;
+      activeId = profRes.active_id || serverProfs[0].id;
+      saveLS(LS_PROFILES, profilesCache);
+      saveLS(LS_ACTIVE_ID, activeId);
+    }
+    updateTopStatus();
+    if (!profilesCache.length) {
+      $('#b-mode').innerHTML = `<span class="dot"></span>${h.mode === 'llm' ? esc(h.model) : 'DEMO MODE'}`;
+      $('#b-mode').className = 'pill ' + (h.mode === 'llm' ? 'ok' : 'warn');
+    }
     $('#b-mem').textContent = `MEM ${h.memory_count}`;
   } catch {
     $('#b-mode').innerHTML = '<span class="dot"></span>OFFLINE (请运行 start_venom.bat)';

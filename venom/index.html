@@ -868,10 +868,10 @@ async function writeBackSelf(changed) {
 }
 
 /* ============ 发起进化（强一致配置 + 轮询组合 + 永不中断自动续跑） ============ */
-const LS_PROFILES = 'venom_profiles_v3';
-const LS_ACTIVE_ID = 'venom_active_id_v3';
-const LS_POOL_IDS = 'venom_pool_ids_v3';
-const LS_INTERVAL = 'venom_interval_v3';
+const LS_PROFILES = 'venom_profiles_v4';
+const LS_ACTIVE_ID = 'venom_active_id_v4';
+const LS_POOL_IDS = 'venom_pool_ids_v4';
+const LS_INTERVAL = 'venom_interval_v4';
 
 function loadLS(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -944,11 +944,11 @@ async function runEvolution() {
   let finished = false;
   let fatalError = false;
 
-  for (let resumeTry = 0; resumeTry <= 6 && !finished && !userAborted && !fatalError; resumeTry++) {
+  for (let resumeTry = 0; resumeTry <= 10 && !finished && !userAborted && !fatalError; resumeTry++) {
     const remainIter = Math.max(1, maxIterVal - completedIters);
     if (resumeTry > 0) {
-      log('sys', `🔄 自动恢复续跑（第 ${resumeTry}/6 次，无需人工干预，剩余 ${remainIter} 轮）…`, 't-sota');
-      await new Promise(r => setTimeout(r, 6000));
+      log('sys', `🔄 自动修复续跑（第 ${resumeTry}/10 次，无需人工干预，剩余 ${remainIter} 轮）…`, 't-sota');
+      await new Promise(r => setTimeout(r, Math.max(3500, callIntervalSec * 1000)));
       if (userAborted) break;
     }
     currentAbort = new AbortController();
@@ -1029,10 +1029,11 @@ function fillProfileForm(p) {
   $('#inModel').value = p ? (p.model || 'gpt-4o') : 'gpt-4o';
   $('#inTemp').value = p ? (p.temperature ?? 0.8) : 0.8;
   $('#inTimeout').value = p ? (p.timeout ?? 180) : 180;
-  $('#cfgDel').style.display = (p && p.id !== 'default') ? '' : 'none';
+  $('#cfgDel').style.display = p ? '' : 'none';
   $('#cfgTestMsg').textContent = '';
 }
 function renderProfilesList() {
+  if (!profilesCache.length) { $('#profList').innerHTML = '<div style="font-size:11.5px;color:var(--txt-3);padding:8px">暂无接口，请点击上方「+ 新增 AI API 接口」</div>'; return; }
   $('#profList').innerHTML = profilesCache.map(p => {
     const isAct = p.id === activeId;
     const inPool = poolIds.includes(p.id);
@@ -1212,11 +1213,11 @@ $('#cfgSave').onclick = async () => {
   }
 };
 $('#cfgDel').onclick = async () => {
-  if (!editingProfileId || editingProfileId === 'default') return;
+  if (!editingProfileId) return;
   await fetch(API + '/api/profiles/' + encodeURIComponent(editingProfileId), { method: 'DELETE' }).catch(() => {});
   profilesCache = profilesCache.filter(x => x.id !== editingProfileId);
   poolIds = poolIds.filter(x => x !== editingProfileId);
-  if (activeId === editingProfileId) activeId = profilesCache[0]?.id || 'default';
+  if (activeId === editingProfileId) activeId = profilesCache[0]?.id || '';
   saveLS(LS_PROFILES, profilesCache);
   saveLS(LS_POOL_IDS, poolIds);
   saveLS(LS_ACTIVE_ID, activeId);

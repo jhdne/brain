@@ -161,7 +161,7 @@ export async function callEndpoint(
 }
 
 async function loadBackupEndpoints(ov?: ApiConfigOverride) {
-  const pKey = (ov?.api_key && ov.api_key !== "***" ? ov.api_key : cfg.apiKey).trim();
+  const pKey = (ov ? (ov.api_key && ov.api_key !== "***" ? ov.api_key : "") : cfg.apiKey).trim();
   const pUrl = normalizeBaseUrl(ov?.base_url) || cfg.baseUrl;
   const pModel = (ov?.model || cfg.model).trim() || "gpt-4o";
   const pProto = (ov?.protocol || cfg.protocol || "auto").trim();
@@ -573,7 +573,9 @@ export async function* evolve(
   poolCursor = 0;
   lastCallTs = 0;
   activeIntervalSec = typeof callInterval === "number" ? Math.max(0, Math.min(30, callInterval)) : cfg.callInterval;
-  const effKey = (activePool.some((x) => x.api_key && x.api_key !== "***") || (apiConfig?.api_key && apiConfig.api_key !== "***" ? apiConfig.api_key : cfg.apiKey).trim());
+  const hasPoolKey = activePool.some((x) => x.api_key && x.api_key !== "***");
+  const hasSingleKey = apiConfig ? (apiConfig.api_key && apiConfig.api_key !== "***") : Boolean(cfg.apiKey);
+  const effKey = hasPoolKey || hasSingleKey;
   const effModel = activePool.length ? activePool.slice(0, 3).map((x) => x.model).join(" -> ") : ((apiConfig?.model || cfg.model).trim() || "gpt-4o");
   const llm = Boolean(effKey);
   const original: Files = {};

@@ -7,23 +7,20 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 async function resolveApiConfig(raw?: ApiConfigOverride): Promise<ApiConfigOverride | undefined> {
+  if (!raw) return undefined;
+  let found: any = null;
   try {
     const store = JSON.parse(await fs.readFile(path.join(DATA_DIR, "api_profiles.json"), "utf8"));
     const arr = Array.isArray(store) ? store : store?.profiles || [];
-    const activeId = raw?.profile_id || (!Array.isArray(store) && store?.active_id) || "default";
-    const found = arr.find((x: any) => x.id === activeId) || arr[0];
-    if (raw) {
-      return {
-        ...raw,
-        api_key: raw.api_key === "***" || !raw.api_key ? (found?.api_key || cfg.apiKey) : raw.api_key,
-        base_url: raw.base_url || found?.base_url || cfg.baseUrl,
-        model: raw.model || found?.model || cfg.model,
-        protocol: raw.protocol || found?.protocol || cfg.protocol,
-      };
-    }
-    if (found) return found;
-  } catch { /* fallback to cfg */ }
-  return raw;
+    if (raw.profile_id) found = arr.find((x: any) => x.id === raw.profile_id);
+  } catch { /* ignore */ }
+  return {
+    ...raw,
+    api_key: raw.api_key === "***" || !raw.api_key ? (found?.api_key || "") : raw.api_key,
+    base_url: raw.base_url || found?.base_url || cfg.baseUrl,
+    model: raw.model || found?.model || cfg.model,
+    protocol: raw.protocol || found?.protocol || cfg.protocol,
+  };
 }
 
 export async function POST(req: Request) {
@@ -37,8 +34,8 @@ export async function POST(req: Request) {
   const maxIter = Math.max(1, Math.min(10, Number(body.max_iter) || 5));
   const injectStandard = body.inject_standard !== false;
   const apiConfig = await resolveApiConfig(body.api_config);
-  const apiPool = Array.isArray(body.api_pool) ? await Promise.all(body.api_pool.map((x) => resolveApiConfig(x))) : undefined;
-  const callInterval = typeof body.call_interval === 'number' ? body.call_interval : undefined;
+  const apiPool = Array.isArray(body.api_pool) ? (await Promise.all(body.api_pool.map((x) => resolveApiConfig(x)))).filter(Boolean) as ApiConfigOverride[] : undefined;
+  const callInterval = typeof body.call_interval === "number" ? body.call_interval : undefined;
   const enc = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -46,9 +43,9 @@ export async function POST(req: Request) {
       const send = (o: unknown) => controller.enqueue(enc.encode(`data: ${JSON.stringify(o)}\n\n`));
       const hb = setInterval(() => {
         try { controller.enqueue(enc.encode(": keepalive\n\n")); } catch { /* closed */ }
-      }, 4000);
+      }, 3000);
       try {
-        for await (const ev of evolve(String(body.name || "host"), files, maxIter, injectStandard, apiConfig, apiPool?.filter(Boolean) as ApiConfigOverride[], callInterval)) send(ev);
+        for await (const ev of evolve(String(body.name || "host"), files, maxIter, injectStandard, apiConfig, apiPool, callInterval)) send(ev);
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });
       } finally {

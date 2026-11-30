@@ -6,22 +6,27 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET() {
-  let activeModel = cfg.model;
-  let hasKey = Boolean(cfg.apiKey);
+  let activeModel = "";
+  let hasKey = false;
   try {
     const store = JSON.parse(await fs.readFile(path.join(DATA_DIR, "api_profiles.json"), "utf8"));
     const arr = Array.isArray(store) ? store : store?.profiles || [];
-    const found = arr.find((x: any) => x.id === store?.active_id);
+    const found = arr.find((x: any) => x.id === store?.active_id) || arr[0];
     if (found) {
-      activeModel = found.model || activeModel;
-      hasKey = Boolean(found.api_key || cfg.apiKey);
+      activeModel = found.model || "";
+      hasKey = Boolean(found.api_key);
     }
   } catch { /* ignore */ }
+
+  if (!hasKey && cfg.apiKey) {
+    activeModel = cfg.model;
+    hasKey = true;
+  }
 
   return Response.json({
     ok: true,
     mode: hasKey ? "llm" : "demo",
-    model: activeModel,
+    model: activeModel || "DEMO",
     max_iter: cfg.maxIter,
     target: cfg.target,
     memory_count: (await loadSkills()).length,

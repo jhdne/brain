@@ -17,17 +17,17 @@ type Store = { active_id: string; profiles: Profile[] };
 async function readStore(): Promise<Store> {
   try {
     const raw = JSON.parse(await fs.readFile(PROFILES_FILE, "utf8"));
-    if (Array.isArray(raw) && raw.length) return { active_id: raw[0].id, profiles: raw };
-    if (raw && Array.isArray(raw.profiles) && raw.profiles.length) return { active_id: raw.active_id || raw.profiles[0].id, profiles: raw.profiles };
-  } catch { /* init default */ }
-  return {
-    active_id: "default",
-    profiles: [{
-      id: "default", name: "默认接口 (Env / Custom)", protocol: cfg.protocol || "auto", base_url: cfg.baseUrl,
-      api_key: cfg.apiKey, model: cfg.model, temperature: cfg.temperature, timeout: cfg.timeout,
-      created_at: Math.floor(Date.now() / 1000),
-    }],
-  };
+    if (Array.isArray(raw)) {
+      const list = raw.filter((x: any) => x?.id !== "default");
+      return { active_id: list[0]?.id || "", profiles: list };
+    }
+    if (raw && Array.isArray(raw.profiles)) {
+      const list = raw.profiles.filter((x: any) => x?.id !== "default");
+      const act = raw.active_id && list.some((x: any) => x.id === raw.active_id) ? raw.active_id : (list[0]?.id || "");
+      return { active_id: act, profiles: list };
+    }
+  } catch { /* empty */ }
+  return { active_id: "", profiles: [] };
 }
 
 async function writeStore(store: Store) {
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     api_key: apiKey,
     model: String(body.model || "gpt-4o").trim() || "gpt-4o",
     temperature: Math.max(0, Math.min(1.2, Number(body.temperature ?? 0.8))),
-    timeout: Math.max(30, minTimeout(Number(body.timeout ?? 180))),
+    timeout: Math.max(30, Math.min(300, Number(body.timeout ?? 180))),
     created_at: existing?.created_at || Math.floor(Date.now() / 1000),
   };
   store.profiles = [...store.profiles.filter((x) => x.id !== pid), item];
@@ -86,5 +86,3 @@ export async function POST(req: Request) {
     mode: cfg.apiKey ? "llm" : "demo",
   });
 }
-
-function minTimeout(v: number) { return Math.min(300, Math.max(30, v)); }
